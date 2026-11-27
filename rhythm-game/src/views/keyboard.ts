@@ -125,6 +125,8 @@ export function imKeyboard(c: ImCache, ctx: GlobalContext): KeyboardUiState {
                                 imdom.setStyle(c, "userSelect", "none");
                             }
 
+                            imui.Opacity(c, key.noteId === -1 ? 0.3 : 1);
+
                             if (im.Memo(c, keySize)) {
                                 imdom.setStyle(c, "width", keySize + "px");
                                 imdom.setStyle(c, "height", keySize + "px");

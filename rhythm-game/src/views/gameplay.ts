@@ -660,7 +660,7 @@ function imLetter(
 
     s.bgColor = letterColor ?? theme.bg;
 
-    imui.Begin(c, COL); imui.Size(c, width / 2, PX, 0, NA); imui.FontSize(c, Math.floor(width * 0.55), PX); imui.Align(c); imui.Justify(c); imui.ZIndex(c, 10); {
+    imui.Begin(c, COL); imui.Size(c, width / 1.2, PX, 0, NA); imui.FontSize(c, Math.floor(width * 0.55), PX); imui.Align(c); imui.Justify(c); imui.ZIndex(c, 10); {
         imui.Bg(c, "transparent");
         if (im.Memo(c, signal)) {
             const DEPRESS_AMOUNT = 3;

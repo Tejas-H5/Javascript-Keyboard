@@ -104,19 +104,47 @@ export function newKeyboardState(): KeyboardState {
 
             // If we sequentially allocate all our notes by iterating every column per row,
             // there are 4 points where you need to remember to 'transition' from one side
-            // of the keyboard to the other despite the notes increasing. 
+            // of the keyboard to the other despite the notes increasing (10 -> 11, 20 -> 21, etc):
+            //
+            // 1, 2, 3, 4, ... 10, 
+            //  11, 12, 13, ... 20,
+            //   21, 22, 23, ... 30,        // (there arent actually 10 keys per keyboard row, it's just easier for me to draw the ascii diagram like this)
+            //    31, 32, 33, ... 40,
+            //
             // It's far more intuitive to just have the left side of the keyboard
             // be low notes and the right side of the keyboard be high notes. 
             // We can achieve this by allocating notes by iterating every row per column instead!
+            //
+            // 1 5
+            //  2 6
+            //   3 7 
+            //    4 8 ....
+            //
             // However, we arrive at another problem. Transitioning from the top row to the 
-            // bottom row, while more spatially intuitive, is still a pain for my hand to do. 
+            // bottom row (i.e note 5 to note 4 in the example above), while more spatially intuitive, is still a pain for my hand to do. 
             // A tradeoff is to sequentually allocate every row per column, once for
-            // the top tow rows and again for the bottom two rows. 
+            // the top tow rows and again for the bottom two rows:
+            //
+            // 1 3 5 7 ... 17 19
+            //  2 4 6 8 ... 18 20
+            // 21 23 ... 37 39
+            //  22 24 ... 38 40
+            //
             // This was the best layout so far. People who already knew piano could even play it a bit.
             // I think this is because it was coincidentally arranged a bit like a piano, but
             // not quite. A proper piano puts sharps on black keys and non-sharps on whites,
             // but here we alternated ever note. A more familiar and useful layout, then,
             // would be to copy how a piano does it.
+            // It's a bit obvious in hindsight, but that is what we're doing now:
+            //
+            // - 2 4 - 7 9 11 - ...
+            //  1 3 5 6 8 10 12 13 ...
+            //  ...
+            //
+            //  Some keys are actually dead now! We could use them for other things later.
+            //  TO be exactly like a piano we need to detect which side of a dead key a person
+            //  pushed down on it on and trigger whichever live key is closest.
+            //  If you couldn't alread tell, this is impossible.
 
             let totalNumCols = 0;
             for (const row of pianoKeys) {
@@ -135,6 +163,7 @@ export function newKeyboardState(): KeyboardState {
             const offsetsLen = rowNoteIndexOffsets[0].length;
 
             let noteIndex = BASE_NOTE;
+            let flatIdx = 0;
             for (let rowOffset = 0; rowOffset <= 2; rowOffset += 2) {
                 for (let colIdx = 0; colIdx < totalNumCols; colIdx++) {
                     for (let rowIdxOff = 0; rowIdxOff < 2; rowIdxOff++) {
@@ -145,9 +174,12 @@ export function newKeyboardState(): KeyboardState {
                         const key = row[colIdx];
                         if (!key) break;
 
+                        const noteOffset 
+                            = rowNoteIndexOffsets [flatIdx % 2][Math.floor(flatIdx / 2) % offsetsLen];
+
+                        flatIdx += 1;
                         flatKeys.push(key);
 
-                        const noteOffset = rowNoteIndexOffsets[rowIdxOff][colIdx % offsetsLen]
                         if (noteOffset !== 0) {
                             key.noteText = getNoteText(noteIndex);
                             key.noteId = noteIndex;
