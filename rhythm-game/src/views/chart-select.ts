@@ -129,7 +129,7 @@ export function imChartSelect(c: ImCache, ctx: GlobalContext) {
                                 }
 
                                 if (im.IsFirstRender(c)) imdom.setStyle(c, "transformOrigin", "center left")
-                                if (im.MemoF(c, animState.scale)) imdom.setStyle(c, "transform", `scale(${animState.scale})`);
+                                if (im.Memo(c, animState.scale)) imdom.setStyle(c, "transform", `scale(${animState.scale})`);
 
                                 imHoverable(c, chartSelected);
                                 if (imdom.hasMouseOver(c)) {
