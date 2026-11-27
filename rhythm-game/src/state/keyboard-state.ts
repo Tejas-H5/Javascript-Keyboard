@@ -1,4 +1,4 @@
-import { getNoteText } from "utils/music-theory-utils.ts";
+import { getNoteIsSharp, getNoteText } from "utils/music-theory-utils.ts";
 import { KEYBOARD_LAYOUT } from "./keyboard-config";
 import { imdom, NormalizedKey } from "imcf";
 import { imui } from "imcf/im-ui";
@@ -112,7 +112,11 @@ export function newKeyboardState(): KeyboardState {
             // bottom row, while more spatially intuitive, is still a pain for my hand to do. 
             // A tradeoff is to sequentually allocate every row per column, once for
             // the top tow rows and again for the bottom two rows. 
-            // I've found this to be the best layout for my keys so far.
+            // This was the best layout so far. People who already knew piano could even play it a bit.
+            // I think this is because it was coincidentally arranged a bit like a piano, but
+            // not quite. A proper piano puts sharps on black keys and non-sharps on whites,
+            // but here we alternated ever note. A more familiar and useful layout, then,
+            // would be to copy how a piano does it.
 
             let totalNumCols = 0;
             for (const row of pianoKeys) {
@@ -122,7 +126,15 @@ export function newKeyboardState(): KeyboardState {
 
             assert(pianoKeys.length === 4)
 
-            let noteIndexOffset = 0;
+            const rowNoteIndexOffsets = [
+                // Zeroes indicate dead keys (maybe we can repurpose them for precussive things later?)
+                // 1s indicate actual notes that we want to allocate
+                /**/[0, 1, 1, 0, 1, 1, 1 ],
+                /*  */[1, 1, 1, 1, 1, 1, 1 ],
+            ];
+            const offsetsLen = rowNoteIndexOffsets[0].length;
+
+            let noteIndex = BASE_NOTE;
             for (let rowOffset = 0; rowOffset <= 2; rowOffset += 2) {
                 for (let colIdx = 0; colIdx < totalNumCols; colIdx++) {
                     for (let rowIdxOff = 0; rowIdxOff < 2; rowIdxOff++) {
@@ -135,12 +147,17 @@ export function newKeyboardState(): KeyboardState {
 
                         flatKeys.push(key);
 
-                        const noteIndex = BASE_NOTE + noteIndexOffset;
-                        noteIndexOffset++;
+                        const noteOffset = rowNoteIndexOffsets[rowIdxOff][colIdx % offsetsLen]
+                        if (noteOffset !== 0) {
+                            key.noteText = getNoteText(noteIndex);
+                            key.noteId = noteIndex;
+                            maxNoteIdx = noteIndex;
 
-                        key.noteText = getNoteText(noteIndex);
-                        key.noteId = noteIndex;
-                        maxNoteIdx = noteIndex;
+                            noteIndex += 1
+                        } else {
+                            key.noteText = "-"
+                            key.noteId = -1;
+                        }
                     }
                 }
             }
@@ -182,7 +199,7 @@ export function getSampleIdx(noteIdx: number): number {
 export function getMusicNoteText(noteId: number) {
     const sample = getSampleIdx(noteId);
     if (sample !== -1) {
-        return "sample " + sample; 
+        return "sample " + sample;
     }
     return getNoteText(noteId);
 }

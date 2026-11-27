@@ -1,9 +1,10 @@
 import { imui, ROW } from "imcf/im-ui";
-import { pressKey, setPlaybackSpeed } from "dsp/dsp-loop-interface.ts";
+import { pressKey } from "dsp/dsp-loop-interface.ts";
 import { getKeyForKeyboardKey } from "state/keyboard-state.ts";
 import {
     playFromCursor,
     playFromLastMeasure,
+    setPlaybackSpeed,
     stopPlayback
 } from "state/playing-pausing.ts";
 import {
@@ -234,7 +235,7 @@ function handleEditChartKeyDown(ctx: GlobalContext, editView: EditViewState): bo
         }
 
         if (startedPlaying) {
-            setPlaybackSpeed(ctrlPressed ? 0.5 : 1);
+            setPlaybackSpeed(ctx, ctrlPressed ? 0.5 : 1);
         }
 
         return true;

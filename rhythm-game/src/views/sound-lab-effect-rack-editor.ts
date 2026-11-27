@@ -872,7 +872,7 @@ export function imEffectRackEditor(
             } imui.End(c);
         } imui.End(c);
 
-        imLine(c, LINE_VERTICAL);
+        imLine(c, LINE_VERTICAL, cssVarsApp.bgBg, 10);
 
         imui.Begin(c, COL); imui.Flex(c, 2); {
             imEffectRackRightPanel(c, ctx, editor, keyboardEditor, lab);
@@ -1002,7 +1002,7 @@ function imEffectRackEditorEffect(
                     } imui.End(c);
                 } imui.End(c);
 
-                imLine(c, LINE_VERTICAL, 5);
+                imLine(c, LINE_VERTICAL, cssVarsApp.bgBg, 10);
 
                 // imLine(c, LINE_VERTICAL, 5);
 
@@ -1289,12 +1289,12 @@ function imEffectRackEditorEffect(
                                                         } imui.End(c);
                                                         imui.Begin(c, ROW); imui.Justify(c); {
                                                             imCellBegin(c, 1.2); {
-                                                                imLine(c, LINE_VERTICAL);
+                                                                imLine(c, LINE_VERTICAL, cssVarsApp.bgBg, 10);
                                                             } imCellEnd(c);
                                                             imCellBegin(c); {
                                                             } imCellEnd(c);
                                                             imCellBegin(c, 1.2); {
-                                                                imLine(c, LINE_VERTICAL);
+                                                                imLine(c, LINE_VERTICAL, cssVarsApp.bgBg, 10);
                                                             } imCellEnd(c);
                                                         } imui.End(c);
                                                         imui.Begin(c, ROW); imui.Justify(c); {
@@ -1310,12 +1310,12 @@ function imEffectRackEditorEffect(
                                                         } imui.End(c);
                                                         imui.Begin(c, ROW); imui.Justify(c); {
                                                             imCellBegin(c, 1.2); {
-                                                                imLine(c, LINE_VERTICAL);
+                                                                imLine(c, LINE_VERTICAL, cssVarsApp.bgBg, 10);
                                                             } imCellEnd(c);
                                                             imCellBegin(c); {
                                                             } imCellEnd(c);
                                                             imCellBegin(c, 1.2); {
-                                                                imLine(c, LINE_VERTICAL);
+                                                                imLine(c, LINE_VERTICAL, cssVarsApp.bgBg, 10);
                                                             } imCellEnd(c);
                                                         } imui.End(c);
                                                         imui.Begin(c, ROW); imui.Justify(c); {
@@ -2511,7 +2511,7 @@ function imEffectRackRightPanel(
     labForKeyboard: SoundLabState,
 ) {
     imui.Begin(c, COL); imui.Flex(c, 3); {
-        imLine(c, LINE_HORIZONTAL, 2);
+        imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 10);
 
         imui.Begin(c, ROW); imui.Gap(c, 5, PX); {
             if (imButtonIsClicked(c, "Wave preview", !effectRackEditor.ui.rightPanel.presets)) {
@@ -2582,7 +2582,7 @@ function imEffectRackRightPanel(
         } im.IfEnd(c);
     } imui.End(c);
 
-    imLine(c, LINE_HORIZONTAL);
+    imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 10);
 
     imui.Begin(c, ROW); imHeading(c, "Actual waveform"); imui.End(c);
 

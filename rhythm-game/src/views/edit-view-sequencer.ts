@@ -13,7 +13,7 @@ import {
     getMusicNoteText,
     InstrumentKey
 } from "state/keyboard-state.ts";
-import { previewNotes, setGlobalPlaybackSpeed } from "state/playing-pausing.ts";
+import { previewNotes, setPlaybackSpeed } from "state/playing-pausing.ts";
 import {
     CommandItem,
     compressChart,
@@ -302,7 +302,7 @@ export function imSequencer(c: ImCache, ctx: GlobalContext) {
 
     imui.Begin(c, COL); imui.Flex(c); imui.Relative(c); {
         // Top bar
-        imui.Begin(c, ROW); imui.Align(c); imui.Gap(c, 5, PX); {
+        imui.Begin(c, ROW); imui.Align(c); imui.Gap(c, 5, PX); imui.Bg(c, cssVarsApp.bgBg); {
             imui.Begin(c, BLOCK); imui.Size(c, 5, PX, 0, NA); imui.End(c);
 
             if (im.If(c) && !loadSaveModal._open) {
@@ -317,13 +317,13 @@ export function imSequencer(c: ImCache, ctx: GlobalContext) {
                             imui.Begin(c, COL); imui.Size(c, 500, PX, 1.5, REM); {
                                 const newSpeed = imSliderInput(c, 0.0, 3, 0.0001, speed);
                                 if (im.Memo(c, newSpeed)) {
-                                    setGlobalPlaybackSpeed(ctx, newSpeed);
+                                    setPlaybackSpeed(ctx, newSpeed);
                                 }
                             } imui.End(c);
 
                             if (im.If(c) && speed !== 1) {
                                 if (imButtonIsClicked(c, "<")) {
-                                    setGlobalPlaybackSpeed(ctx, 1);
+                                    setPlaybackSpeed(ctx, 1);
                                 }
                             } im.IfEnd(c);
                         } imui.End(c);
@@ -393,7 +393,7 @@ export function imSequencer(c: ImCache, ctx: GlobalContext) {
             imui.Begin(c, BLOCK); imui.Size(c, 5, PX, 0, NA); imui.End(c);
         } imui.End(c);
 
-        imLine(c, LINE_HORIZONTAL, 1);
+        // imLine(c, LINE_HORIZONTAL, 1);
 
         const isRangeSelecting = hasRangeSelection(sequencer);
         if (im.If(c) && isRangeSelecting) {
@@ -451,7 +451,7 @@ export function imSequencer(c: ImCache, ctx: GlobalContext) {
                     } imGameplayContainerEnd(c);
                 } imui.End(c);
 
-                imLine(c, LINE_VERTICAL, 2);
+                imLine(c, LINE_VERTICAL, cssVarsApp.bgBg, 10);
                 
                 imui.Begin(c, ROW); imui.Flex(c); imui.Relative(c); {
                     imUiLabel(c, "Notes")
@@ -461,7 +461,7 @@ export function imSequencer(c: ImCache, ctx: GlobalContext) {
             } imui.End(c);
         } imui.End(c);
 
-        imLine(c, LINE_HORIZONTAL, 1);
+        imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 10);
 
         // minimap of the entire chart
         if (im.If(c) && chart.timeline.length > 0) {
@@ -568,8 +568,6 @@ export function imSequencer(c: ImCache, ctx: GlobalContext) {
                 } im.IfEnd(c);
             } imui.End(c);
         } im.IfEnd(c);
-
-        imLine(c, LINE_HORIZONTAL, 1);
 
         imui.Begin(c, ROW); imui.Justify(c); imui.Gap(c, 10, PX); {
             imdom.ElBegin(c, el.B); {

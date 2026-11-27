@@ -1,5 +1,6 @@
-import { ImCache, imdom } from "imcf";
+import { im, ImCache, imdom } from "imcf";
 import { BLOCK, cssVars, imui, PERCENT, PX, ROW } from "imcf/im-ui";
+import { cssVarsApp } from "./styling";
 
 // We want to put the game inside a container that maintains it's aspect ratio, so that 
 // I can play this on my 4:3 screen as well.
@@ -55,6 +56,7 @@ export function imGameplayContainerBegin(c: ImCache, isPreview: boolean) {
 
     imui.Begin(c, ROW); imui.Justify(c);
     imui.Absolute(c, heightReduction / 2, PERCENT, widthReduction / 2, PERCENT, heightReduction / 2, PERCENT, widthReduction / 2, PERCENT);
+    imui.Bg(c, cssVarsApp.bg);
 }
 
 export function imGameplayContainerEnd(c: ImCache) {

@@ -1,4 +1,4 @@
-import { getCurrentPlaySettings, isAnythingPlaying, releaseAllKeys, ScheduledKeyPress, schedulePlayback, setPlaybackSpeed, updatePlaySettings } from "dsp/dsp-loop-interface.ts";
+import { getCurrentPlaySettings, isAnythingPlaying, releaseAllKeys, ScheduledKeyPress, schedulePlayback, setPlaybackSpeedInternal, updatePlaySettings } from "dsp/dsp-loop-interface.ts";
 import { getKeyForNote, KeyboardState } from "state/keyboard-state.ts";
 import {
     FRACTIONAL_UNITS_PER_BEAT,
@@ -18,6 +18,8 @@ import { unreachable } from "utils/assert.ts";
 import { GlobalContext } from "views/app.ts";
 
 export function stopPlayback({ sequencer }: GlobalContext, stopOnCursor = false) {
+    console.log("stopPlayback")
+
     clearTimeout(sequencer.playingTimeout);
     releaseAllKeys();
 
@@ -95,11 +97,11 @@ export type PlayOptions = {
 };
 
 export function pausePlayback(ctx: GlobalContext) {
-    setGlobalPlaybackSpeed(ctx, 0);
+    setPlaybackSpeed(ctx, 0);
 }
 
 export function resumePlayback(ctx: GlobalContext) {
-    setGlobalPlaybackSpeed(ctx, 1);
+    setPlaybackSpeed(ctx, 1);
 }
 
 // Not as straightforward as you  might think.
@@ -107,15 +109,17 @@ export function resumePlayback(ctx: GlobalContext) {
 // So the non-dsp code is using a linear equation to estimate the current dsp time based on the last known
 // dsp time. We sync with the DSP loop often enough that it will always be accurate.
 // We cannot change the speed without also resetting the linear equation
-export function setGlobalPlaybackSpeed(ctx: GlobalContext, newSpeed: number) {
+export function setPlaybackSpeed(ctx: GlobalContext, newSpeed: number) {
     const sequencer = ctx.sequencer;
 
     setSequencerPlaybackSpeed(sequencer, newSpeed);
-    setPlaybackSpeed(newSpeed);
+    setPlaybackSpeedInternal(newSpeed);
 }
 
 // TODO: handle the 'error' when we haven't clicked any buttons yet so the browser prevents audio from playing
 export function startPlaying(ctx: GlobalContext, startBeats: number, endBeats?: number, options: PlayOptions = {}) {
+    console.log("startPlaying")
+
     const chart = ctx.sequencer._currentChart;
     if (endBeats === undefined) {
         endBeats = Number.MAX_SAFE_INTEGER;

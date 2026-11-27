@@ -4,6 +4,9 @@ import { cssVars, imui } from "imcf/im-ui";
 
 export const cssVarsApp = imui.getCssVarsDict({
     ...cssVars,
+    bgBg:      "var(--bgBg)",
+    bgTransparent: "var(--bgTransparent)",
+
     playback:  "var(--playback)",
     bpmMarker: "var(--bpmMarker)",
     error:     "var(--error)",
@@ -68,6 +71,9 @@ export const cnApp = {
 
 const mainTheme = Object.freeze({
     ...imui.defaultTheme,
+    bgTransparent:  "rgba(255, 255, 255, 0.5)",
+    bgBg:           imui.newColorFromHex("#EEEEEE"),
+
     playback:  imui.newColorFromHex("#0000FF"),
     bpmMarker: imui.newColorFromHex("#AA0000"),
     error:     imui.newColorFromHex("#FF0000"),

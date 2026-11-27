@@ -1,9 +1,10 @@
 import { imExtraDiagnosticInfo, imFpsCounterSimple } from "components/fps-counter.ts";
 import { debugFlags } from "debug-flags.ts";
-import { getCurrentPlaySettings, getDspInfo, getPlaybackSpeed, getPlaybackVolume, releaseAllKeys, releaseKey, schedulePlayback, setPlaybackSpeed, setPlaybackTime, setPlaybackVolume, updatePlaySettings } from "dsp/dsp-loop-interface.ts";
+import { getCurrentPlaySettings, getDspInfo, getPlaybackSpeed, getPlaybackVolume, releaseAllKeys, releaseKey, schedulePlayback, setPlaybackTime, setPlaybackVolume, updatePlaySettings } from "dsp/dsp-loop-interface.ts";
 import { DataRepository, loadChart, loadChartMetadataList, SequencerChartMetadata } from "state/data-repository.ts";
 import { getKeyForKeyboardKey, KeyboardState, newKeyboardState } from "state/keyboard-state.ts";
 import {
+    setPlaybackSpeed,
     startPlaying,
     stopPlayback
 } from "state/playing-pausing.ts";
@@ -298,8 +299,6 @@ function setCurrentView(ctx: GlobalContext, view: AppView) {
             } break;
             case APP_VIEW_PLAY_CHART: {
                 stopPlayback(ctx);
-                setPlaybackVolume(1);
-                setPlaybackSpeed(1);
             } break;
             case APP_VIEW_CHART_SELECT: {
                 stopPlayback(ctx);
@@ -346,7 +345,7 @@ function setCurrentView(ctx: GlobalContext, view: AppView) {
                 } 
 
                 setPlaybackVolume(1);
-                setPlaybackSpeed(debugFlags.testGameplaySpeed);
+                setPlaybackSpeed(ctx, debugFlags.testGameplaySpeed);
                 startPlaying(ctx, -1 * FRACTIONAL_UNITS_PER_BEAT, undefined, { isUserDriven: true });
             } break;
         }

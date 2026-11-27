@@ -8,6 +8,7 @@ import { el, im, ImCache, imdom, Stringifyable } from "imcf";
 
 import { getAllTests, runTest, Test, TestingHarness, TestResult } from "utils/testing";
 import { imLine, LINE_HORIZONTAL } from "./im-line";
+import { cssVarsApp } from "views/styling";
 
 function imCode(c: ImCache) {
     if (im.IsFirstRender(c)) {
@@ -162,7 +163,7 @@ export function imTestHarness(c: ImCache) {
                                     im.For(c); for (const expectations of testUi.result.expectationsPerFork) {
                                         const anyFailed = expectations.some(ex => ex.failure);
                                         if (im.If(c) && anyFailed || testUi.viewingExpectations) {
-                                            imLine(c, LINE_HORIZONTAL);
+                                            imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 1);
                                         } im.IfEnd(c);
 
                                         im.For(c); for (const ex of expectations) {

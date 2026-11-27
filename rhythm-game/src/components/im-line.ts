@@ -17,9 +17,11 @@ export type LineType
     |  typeof LINE_HORIZONTAL_PADDING
     |  typeof LINE_VERTICAL_PADDING;
 
+// NOTE: terrible design
 export function imLine(
     c: ImCache,
     type: LineType,
+    color: string,
     widthPx: number = 2,
     opacity: number = 1,
 ) {
@@ -30,7 +32,7 @@ export function imLine(
     imui.Begin(c, BLOCK); 
     imui.Size(c, !isH ? widthPx : 100, !isH ? heightUnit : PERCENT,
                isH ? widthPx : 100,  isH ? heightUnit : PERCENT); 
-    imui.Bg(c, isOpaque ? "currentColor" :  ""); imui.Opacity(c, opacity); {
+    imui.Bg(c, isOpaque ? color :  ""); imui.Opacity(c, opacity); {
         if (im.IsFirstRender(c)) {
             imdom.setClass(c, cnLine);
         }

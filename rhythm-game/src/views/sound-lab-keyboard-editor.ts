@@ -14,6 +14,7 @@ import { imKeyboard } from "./keyboard.ts";
 import { imHeadingBegin, imHeadingEnd } from "./sound-lab-effect-rack-editor.ts";
 import { imEffectRackList, newPresetsListState } from "./sound-lab-effect-rack-list.ts";
 import { DONE } from "utils/async-utils.ts";
+import { cssVarsApp } from "./styling.ts";
 
 // NOTE: this is currently the 'sound lab'
 // Maybe in the future, it will go back to being just a tiny editor again. 
@@ -140,7 +141,7 @@ export function imKeyboardConfigEditor(
             } imui.End(c);
         } imui.End(c);
 
-        imLine(c, LINE_HORIZONTAL, 1);
+        imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 10);
 
         imui.Begin(c, COL); imui.Flex(c); {
 
@@ -150,7 +151,7 @@ export function imKeyboardConfigEditor(
                 imKeyboardConfigEditorPresetsList(c, ctx, editor);
             } imui.End(c);
 
-            imLine(c, LINE_HORIZONTAL, 1);
+            imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 10);
 
             imui.Begin(c, ROW); imui.Align(c); imui.Gap(c, 20, PX); {
                 imdom.Str(c, "Slide mouse over the keys to select them");
@@ -330,7 +331,7 @@ export function imKeyboardConfigEditorKeyboard(
 function imKeyboardConfigEditorPresetsList(c: ImCache, ctx: GlobalContext, editor: KeyboardConfigEditorState) {
     const ui = editor.presetsUi;
 
-    imLine(c, LINE_VERTICAL, 1);
+    imLine(c, LINE_VERTICAL, cssVarsApp.bgBg, 10);
 
     imui.Begin(c, COL); imui.Size(c, 30, PERCENT, 0, NA); imui.ScrollOverflow(c); {
         const keyboardPresets = ctx.repo.tables.keyboardPresets;

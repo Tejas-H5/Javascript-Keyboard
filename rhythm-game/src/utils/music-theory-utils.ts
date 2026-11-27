@@ -23,9 +23,27 @@ export function getNoteNumber(index: number) {
     return Math.floor(index / 12);
 }
 
-export const NOTE_LETTERS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+export const NOTE_DATA = [
+    { letter: "C",  isSharp: false, },
+    { letter: "C#", isSharp: true, },
+    { letter: "D",  isSharp: false, },
+    { letter: "D#", isSharp: true, },
+    { letter: "E",  isSharp: false, },
+    { letter: "F",  isSharp: false, },
+    { letter: "F#", isSharp: true, },
+    { letter: "G",  isSharp: false, },
+    { letter: "G#", isSharp: true, },
+    { letter: "A",  isSharp: false, },
+    { letter: "A#", isSharp: true, },
+    { letter: "B",  isSharp: false, },
+];
+
 export function getNoteLetter(index: number) {
-    return NOTE_LETTERS[index % NOTE_LETTERS.length];
+    return NOTE_DATA[index % NOTE_DATA.length].letter;
+}
+
+export function getNoteIsSharp(index: number) {
+    return NOTE_DATA[index % NOTE_DATA.length].isSharp;
 }
 
 export function getNoteText(index: number) {
@@ -34,7 +52,13 @@ export function getNoteText(index: number) {
 }
 
 export function getNoteIndex(noteLetter: string, noteNumber: number) {
-    const baseIndex = NOTE_LETTERS.indexOf(noteLetter);
+    let baseIndex = -1;
+    for (let i = 0; i < NOTE_DATA.length; i++) {
+        if (NOTE_DATA[i].letter === noteLetter) {
+            baseIndex = i;
+            break;
+        }
+    }
     if (baseIndex === -1) {
         throw new Error("invalid note letter: " + noteLetter);
     }

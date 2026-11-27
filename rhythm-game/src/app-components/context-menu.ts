@@ -1,6 +1,7 @@
 import { imLine, LINE_HORIZONTAL } from "components/im-line.ts";
 import { im, ImCache, imdom } from "imcf";
 import { imui, COL, PX, NA, cssVars, ROW } from "imcf/im-ui";
+import { cssVarsApp } from "views/styling";
 
 export type ContextMenuState = {
     open: boolean;
@@ -83,7 +84,7 @@ export function imContextMenuItemBegin(c: ImCache) {
 }
 
 export function imContextMenuDivider(c: ImCache) {
-    imLine(c, LINE_HORIZONTAL, 1);
+    imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 1);
 }
 
 export function imContextMenuItemEnd(c: ImCache) {

@@ -2,8 +2,6 @@ import { EffectRackPreset, effectRackToPreset, getDefaultSineWaveEffectRack, Key
 import { DISPATCHED_LATER, Done, Then } from "utils/async-utils.ts";
 import { getDspLoopClassUrl } from "./dsp-loop-class-url.ts";
 import { DspInfo, DspLoopMessage, DSPPlaySettings, newDspPlaySettings } from "./dsp-loop.ts";
-import { getKeyForNote, KeyboardState } from "state/keyboard-state.ts";
-import { NoteItem } from "state/sequencer-chart.ts";
 
 const audioCtx = new AudioContext()
 const playSettings = newDspPlaySettings();
@@ -67,7 +65,7 @@ export function setPlaybackVolume(value: number) {
     audioLoopDispatch({ scheduleKeysVolume: value });
 }
 
-export function setPlaybackSpeed(value: number) {
+export function setPlaybackSpeedInternal(value: number) {
     scheduledSpeed = value;
     audioLoopDispatch({ scheduleKeysSpeed: value });
 }
@@ -194,6 +192,7 @@ function areEqual(a: [number, number, number][], b: [number, number, number][]):
 }
 
 export function audioLoopDispatch(message: DspLoopMessage) {
+    console.log("audio loop dispatch", message)
     if (!dspPort) {
         return;
     }
@@ -202,6 +201,7 @@ export function audioLoopDispatch(message: DspLoopMessage) {
 }
 
 function resumeAudio() {
+    console.log("resume")
     // the audio context can only be started in response to a user gesture.
     audioCtx.resume().catch(console.error);
 }

@@ -3,6 +3,7 @@ import {imui, BLOCK, COL, INLINE, NA, PERCENT, ROW, STRETCH,} from "imcf/im-ui";
 import { deleteChart } from "state/data-repository.ts";
 import {
     playAll,
+    startPlaying,
     stopPlayback
 } from "state/playing-pausing.ts";
 import {

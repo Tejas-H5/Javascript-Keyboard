@@ -3,7 +3,7 @@ import { imLine, LINE_HORIZONTAL } from "components/im-line.ts";
 import { debugFlags } from "debug-flags.ts";
 import { getCurrentOscillatorGain, isKeyPressed, pressKey, setPlaybackTime } from "dsp/dsp-loop-interface.ts";
 import { el, im, ImCache, imdom, Stringifyable } from "imcf";
-import { BLOCK, COL, CssColor, cssVars, EM, END, imui, NA, PERCENT, PX, ROW, START, STRETCH } from "imcf/im-ui";
+import { BLOCK, CH, COL, CssColor, cssVars, EM, END, imui, NA, PERCENT, PX, ROW, START, STRETCH } from "imcf/im-ui";
 import {
     getKeyForKeyboardKey,
     InstrumentKey,
@@ -36,7 +36,7 @@ import { GlobalContext, setViewChartSelect, setViewEditChart } from "./app.ts";
 import { imGameplayContainerBegin, imGameplayContainerEnd } from "./gameplay-elements.ts";
 import { cssVarsApp, getCurrentTheme } from "./styling.ts";
 
-const SIGNAL_LOOKAHEAD_BEATS = 1 * FRACTIONAL_UNITS_PER_BEAT;
+const SIGNAL_LOOKAHEAD_BEATS = 0.25 * FRACTIONAL_UNITS_PER_BEAT;
 const GAMEPLAY_BEATS_VIEWPORT = 3 * FRACTIONAL_UNITS_PER_BEAT;
 const GAMEPLAY_BEATS_LOADAHEAD = 6 * FRACTIONAL_UNITS_PER_BEAT;
 
@@ -646,47 +646,40 @@ function imLetter(
         }
     }
 
-    let distanceToNextNoteNormalized = 1;
+    let distanceToNextNoteDecayed = 1_000_000;
     if (next) {
-        distanceToNextNoteNormalized = (next.start - gameplay.currentBeat) / SIGNAL_LOOKAHEAD_BEATS;
-
-        if (distanceToNextNoteNormalized > 1) {
-            distanceToNextNoteNormalized = 1;
-        } else if (distanceToNextNoteNormalized < 0) {
-            if (isBeatWithinInclusve(next, gameplay.currentBeat)) {
-                distanceToNextNoteNormalized = 0;
-            } else {
-                distanceToNextNoteNormalized = 1;
-            }
-        }
+        distanceToNextNoteDecayed = next.start - gameplay.currentBeat;
     }
+    let opacity = Math.pow(0.5, distanceToNextNoteDecayed / SIGNAL_LOOKAHEAD_BEATS);
+    if (next) {
+        opacity = Math.max(opacity, 0.07)
+    }
+    opacity = Math.max(opacity, signal)
 
-    imui.lerpColor(theme.fg, theme.bg2, clamp(distanceToNextNoteNormalized, 0, 1), s.textColor);
+    imui.lerpColor(theme.bg, theme.fg, opacity, s.textColor);
 
     s.bgColor = letterColor ?? theme.bg;
 
-    imui.Begin(c, COL); imui.Size(c, width, PX, 0, NA); imui.FontSize(c, Math.floor(width * 0.55), PX); imui.Align(c); imui.Justify(c); imui.ZIndex(c, 10); {
-        imui.Bg(c, s.bgColor.toString());
-        imui.Fg(c, s.textColor.toString());
-
+    imui.Begin(c, COL); imui.Size(c, width / 2, PX, 0, NA); imui.FontSize(c, Math.floor(width * 0.55), PX); imui.Align(c); imui.Justify(c); imui.ZIndex(c, 10); {
+        imui.Bg(c, "transparent");
         if (im.Memo(c, signal)) {
             const DEPRESS_AMOUNT = 3;
             imdom.setStyle(c, "transform", `translate(${DEPRESS_AMOUNT * signal}px, ${DEPRESS_AMOUNT * signal}px)`);
         }
 
-        const raisedHeight = 20;
-        const raisedUnit = PX;
+        const raisedHeight = 2;
+        const raisedUnit = EM;
 
         if (im.If(c) && !isTopRowKey) {
             imui.Begin(c, BLOCK); imui.Size(c, 0, NA, raisedHeight, raisedUnit); imui.End(c);
         } im.IfEnd(c);
 
         imui.Begin(c, BLOCK); {
-            if (im.IsFirstRender(c)) {
-                imdom.setStyle(c, "fontSize", "2em");
-                imdom.setStyle(c, "height", "1.3em");
-            }
-
+            imui.Bg(c, s.bgColor.toString());
+            imui.Fg(c, s.textColor.toString());
+            imui.Opacity(c, instrumentKey.noteId === -1 ? 0 : 1)
+            imui.Size(c, 0, NA, 1.1, EM);
+            imui.FontSize(c, 1.8, EM);
             imdom.ElBegin(c, el.B); {
                 imdom.Str(c, instrumentKey ? instrumentKey.text : "?");
             } imdom.ElEnd(c, el.B);
@@ -979,7 +972,6 @@ function imGameplayKeyLane(
             }
         } imui.End(c);
 
-
         let letterColor;
         if (keyState.keyHeld && keyState.lastPressedItem && !keyState.keyReleasedAtLeastOnce) {
             const itemBestPossibleScore = getBestPossibleScoreForNote(keyState.lastPressedItem);
@@ -1016,7 +1008,7 @@ export function imGameplayKeyboard(
     const letterWidth = playfieldWidth / (totalNumCols * 2);
 
     imui.Begin(c, COL); imui.Flex(c); {
-        imLine(c, LINE_HORIZONTAL, 2);
+        imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 10);
 
         imui.Begin(c, ROW); imui.Flex(c); imui.Align(c, STRETCH); imui.Justify(c); imui.Relative(c); {
             if (im.IsFirstRender(c)) imdom.setStyle(c, "overflow", "hidden");
@@ -1033,7 +1025,7 @@ export function imGameplayKeyboard(
             } im.ForEnd(c);
         } imui.End(c);
 
-        imLine(c, LINE_HORIZONTAL, 2);
+        imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 10);
 
         imui.Begin(c, ROW); imui.Flex(c); imui.Align(c, STRETCH); imui.Justify(c); imui.Relative(c); {
             if (im.IsFirstRender(c)) imdom.setStyle(c, "overflow", "hidden");
@@ -1060,7 +1052,7 @@ export function imGameplayKeyboard(
             im.ForEnd(c);
         } imui.End(c);
 
-        imLine(c, LINE_HORIZONTAL, 2);
+        imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 10);
     } imui.End(c);
 }
 
