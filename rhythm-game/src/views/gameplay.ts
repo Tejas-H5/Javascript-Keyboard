@@ -3,7 +3,7 @@ import { imLine, LINE_HORIZONTAL } from "components/im-line.ts";
 import { debugFlags } from "debug-flags.ts";
 import { getCurrentOscillatorGain, isKeyPressed, pressKey, setPlaybackTime } from "dsp/dsp-loop-interface.ts";
 import { el, im, ImCache, imdom, Stringifyable } from "imcf";
-import { BLOCK, CH, COL, CssColor, cssVars, EM, END, imui, NA, PERCENT, PX, ROW, START, STRETCH } from "imcf/im-ui";
+import { BLOCK, CH, COL, CssColor, cssVars, EM, END, imui, LEFT, NA, PERCENT, PX, RIGHT, ROW, START, STRETCH } from "imcf/im-ui";
 import {
     getKeyForKeyboardKey,
     InstrumentKey,
@@ -663,7 +663,7 @@ function imLetter(
 
     imBeginBlock(c, COL); {
         imui.Size(c, 0.6 * width, PX, 0, NA);
-        imui.ZIndex(c, 10);
+        imui.ZIndex(c, isTopRowKey ? 10 : 11);
         imui.FontSize(c, Math.floor(width * 0.55), PX);
 
         imui.Bg(c, "transparent");
@@ -1046,7 +1046,7 @@ export function imGameplayKeyboard(
     imui.Begin(c, COL); imui.Flex(c); {
         imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 10);
 
-        imui.Begin(c, ROW); imui.Flex(c); imui.Align(c, STRETCH); imui.Justify(c); imui.Relative(c); {
+        imBeginBlock(c, ROW, STRETCH); imui.Flex(c); imui.Relative(c); {
             if (im.IsFirstRender(c)) imdom.setStyle(c, "overflow", "hidden");
 
             im.For(c); for (let j = 0; j < totalNumCols; j++) {
@@ -1071,11 +1071,10 @@ export function imGameplayKeyboard(
 
         imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 10);
 
-        imui.Begin(c, ROW); imui.Flex(c); imui.Align(c, STRETCH); imui.Justify(c); imui.Relative(c); {
+        imBeginBlock(c, ROW, STRETCH); imui.Flex(c); imui.Relative(c); {
             if (im.IsFirstRender(c)) imdom.setStyle(c, "overflow", "hidden");
 
-            im.For(c);
-            for (let j = 0; j < totalNumCols; j++) {
+            im.For(c); for (let j = 0; j < totalNumCols; j++) {
                 for (let i = 2; i < 4; i++) {
                     const row = ctx.keyboard.keys[i];
                     if (j >= row.length) break;
@@ -1092,8 +1091,7 @@ export function imGameplayKeyboard(
                         sequencer
                     );
                 }
-            }
-            im.ForEnd(c);
+            } im.ForEnd(c);
         } imui.End(c);
 
         imLine(c, LINE_HORIZONTAL, cssVarsApp.bgBg, 10);

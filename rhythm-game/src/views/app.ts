@@ -18,7 +18,9 @@ import {
     sequencerChartInsertItems,
     TIMELINE_ITEM_BPM,
     TIMELINE_ITEM_MEASURE,
-    undoEdit
+    TIMELINE_ITEM_NOTE,
+    undoEdit,
+    whyCantIDeleteTheChart
 } from "state/sequencer-chart.ts";
 import { getNextPlayingId, SequencerState, setSequencerChart } from "state/sequencer-state.ts";
 import { APP_VIEW_CHART_SELECT, APP_VIEW_EDIT_CHART, APP_VIEW_PLAY_CHART, APP_VIEW_SOUND_LAB, APP_VIEW_STARTUP, AppView, getCurrentChartMetadata, NAME_OPERATION_COPY, NAME_OPERATION_CREATE, NAME_OPERATION_DELETE, NAME_OPERATION_RENAME, newUiState, OperationType, UIState } from "state/ui-state.ts";
@@ -243,10 +245,12 @@ export function openChartUpdateModal(
         } break;
         case NAME_OPERATION_DELETE: {
             newName = "";
-            if (chart.timeline.length === 0) {
-                message = "Are you sure you want to delete " + chart.name + "?";
+
+            const cantDelete = whyCantIDeleteTheChart(ctx, chart);
+            if (cantDelete) {
+                message = cantDelete;
             } else {
-                message = "Can't delete a non-empty chart";
+                message = "Are you sure you want to delete " + chart.name + "?";
             }
         } break;
         default: unreachable(operation);
@@ -602,3 +606,4 @@ export function setLoadSaveModalClosed(ctx: GlobalContext) {
     ui.loadSave.modal._open = false;
     ui.loadSave.modal.chartBeforeOpenMeta = null;
 }
+

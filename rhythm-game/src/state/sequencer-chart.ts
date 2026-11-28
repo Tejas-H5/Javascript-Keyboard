@@ -3,6 +3,7 @@ import { assert, unreachable } from "utils/assert.ts";
 import { beatsToMs, msToBeats } from "utils/music-theory-utils.ts";
 import { numbersToVariableLengthBase64, variableLengthBase64ToNumbers } from "utils/vlbase64.ts";
 import { getMusicNoteText } from "./keyboard-state.ts";
+import { GlobalContext } from "views/app.ts";
 
 export type SequencerChart = {
     id: number;
@@ -846,4 +847,20 @@ function timelineFromNumbers(numbers: number[]): TimelineItem[] {
 
 export function isReadonlyChart(chart: SequencerChart) {
     return chart._savedStatus === CHART_STATUS_READONLY;
+}
+
+// I am a programmign god
+export function whyCantIDeleteTheChart(ctx: GlobalContext, chart: SequencerChart): string {
+    const availableCharts = ctx.repo.charts.allChartMetadata;
+    if (availableCharts.length === 0) {
+        return "Can't delete the only chart";
+    }
+
+    for (const item of chart.timeline) {
+        if (item.type === TIMELINE_ITEM_NOTE) {
+            return "Can't delete a non-empty chart"
+        }
+    }
+
+    return "";
 }

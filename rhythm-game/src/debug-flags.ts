@@ -42,7 +42,7 @@ export type DebugFlags = {
 };
 
 export const debugFlags: DebugFlags = {
-    testEditView: OFF,
+    testEditView: ON,
     testLoadSave: OFF,
 
     testEditViewExport:  OFF,

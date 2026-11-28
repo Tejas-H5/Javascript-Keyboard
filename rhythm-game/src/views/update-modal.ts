@@ -4,7 +4,7 @@ import { imTextInputOneLine } from "app-components/text-input-one-line";
 import { imButtonIsClicked } from "components/button";
 import { BLOCK, COL, cssVars, imui, NA, PERCENT, PX, ROW } from "imcf/im-ui";
 import { createChart, deleteChart, saveChart } from "state/data-repository";
-import { CHART_STATUS_SAVED, CHART_STATUS_UNSAVED, newChart } from "state/sequencer-chart";
+import { CHART_STATUS_SAVED, CHART_STATUS_UNSAVED, newChart, whyCantIDeleteTheChart } from "state/sequencer-chart";
 import { NAME_OPERATION_COPY, NAME_OPERATION_CREATE, NAME_OPERATION_DELETE, NAME_OPERATION_RENAME, OperationType, UpdateModalState } from "state/ui-state";
 import { assert, unreachable } from "utils/assert";
 import { im, ImCache, imdom } from "imcf";
@@ -69,7 +69,8 @@ export function imUpdateModal(c: ImCache, ctx: GlobalContext, s: UpdateModalStat
                     } else {
                         im.Else(c);
 
-                        if (im.If(c) && s.chartToUpdate.timeline.length === 0) {
+                        const cantDelete = whyCantIDeleteTheChart(ctx, s.chartToUpdate);
+                        if (im.If(c) && !cantDelete) {
                             if (imButtonIsClicked(c, "Delete")) {
                                 doAction = true;
                             }
@@ -210,15 +211,12 @@ function handleCreateCopyOrRenameChart(ctx: GlobalContext, s: UpdateModalState, 
                 return cb({ value: true });
             });
         case NAME_OPERATION_DELETE:
-            if (s.chartToUpdate.timeline.length > 0) {
-                return cb({ error: "Can't delete a nonempty chart" });
+            const whyNot = whyCantIDeleteTheChart(ctx, s.chartToUpdate);
+            if (whyNot) {
+                return cb({ error: whyNot });
             }
 
             const availableCharts = ctx.repo.charts.allChartMetadata;
-            if (availableCharts.length === 0) {
-                return cb({ error: "Can't delete the only chart" });
-            }
-
             const idx = availableCharts.findIndex(c => c.name === s.chartToUpdate.name);
             assert(idx !== -1);
 
