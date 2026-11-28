@@ -1,6 +1,8 @@
 import { imExtraDiagnosticInfo, imFpsCounterSimple } from "components/fps-counter.ts";
 import { debugFlags } from "debug-flags.ts";
 import { getCurrentPlaySettings, getDspInfo, getPlaybackSpeed, getPlaybackVolume, releaseAllKeys, releaseKey, schedulePlayback, setPlaybackTime, setPlaybackVolume, updatePlaySettings } from "dsp/dsp-loop-interface.ts";
+import { el, im, ImCache, imdom } from "imcf";
+import { BLOCK, COL, imui, isEditingTextSomewhereInDocument, NA, PX } from "imcf/im-ui";
 import { DataRepository, loadChart, loadChartMetadataList, SequencerChartMetadata } from "state/data-repository.ts";
 import { getKeyForKeyboardKey, KeyboardState, newKeyboardState } from "state/keyboard-state.ts";
 import {
@@ -11,25 +13,21 @@ import {
 import {
     copyTimelineItem,
     FRACTIONAL_UNITS_PER_BEAT,
-    isBeatWithinInclusve,
     newChart,
     redoEdit,
     SequencerChart,
     sequencerChartInsertItems,
     TIMELINE_ITEM_BPM,
     TIMELINE_ITEM_MEASURE,
-    TIMELINE_ITEM_NOTE,
     undoEdit,
     whyCantIDeleteTheChart
 } from "state/sequencer-chart.ts";
-import { getNextPlayingId, SequencerState, setSequencerChart } from "state/sequencer-state.ts";
+import { getNextPlayingId, quantizeBeat, SequencerState, setSequencerChart } from "state/sequencer-state.ts";
 import { APP_VIEW_CHART_SELECT, APP_VIEW_EDIT_CHART, APP_VIEW_PLAY_CHART, APP_VIEW_SOUND_LAB, APP_VIEW_STARTUP, AppView, getCurrentChartMetadata, NAME_OPERATION_COPY, NAME_OPERATION_CREATE, NAME_OPERATION_DELETE, NAME_OPERATION_RENAME, newUiState, OperationType, UIState } from "state/ui-state.ts";
 import { imUnitTestsModal, newUnitTestsState } from "state/unit-tests.ts";
-import { filterInPlace } from "utils/array-utils.ts";
 import { assert, unreachable } from "utils/assert.ts";
-import { el, im, ImCache, imdom } from "imcf";
-import { BLOCK, COL, imui, isEditingTextSomewhereInDocument, NA, PX } from "imcf/im-ui";
 import { CANCELLED, DONE, Done, getTasks, Then } from "utils/async-utils.ts";
+import { getTime } from "utils/time.ts";
 import { imChartSelect } from "views/chart-select.ts";
 import { imEditView } from "views/edit-view.ts";
 import { imPlayView } from "views/play-view.ts";
@@ -38,6 +36,7 @@ import { enablePracticeMode, GameplayState, newGameplayState } from "./gameplay.
 import { runSaveCurrentChartTask } from "./saving-chart.ts";
 import { imSoundLab } from "./sound-lab.ts";
 import { imUpdateModal } from "./update-modal.ts";
+import { filterInPlace } from "utils/array-utils.ts";
 
 export type GlobalContext = {
     keyboard:  KeyboardState;
@@ -141,14 +140,28 @@ function handleKeyRelased(ctx: GlobalContext, keyPressState: KeyPressState): boo
         return true;
     }
 
+    const sequencer = ctx.sequencer;
+
     const instrumentKey = getKeyForKeyboardKey(ctx.keyboard, key);
     if (instrumentKey) {
-        let len = ctx.sequencer.notesToPreview.length;
-        filterInPlace(ctx.sequencer.notesToPreview, note => {
-            return note.noteId !== instrumentKey.noteId;
-        });
-        if (len !== ctx.sequencer.notesToPreview.length) {
-            ctx.sequencer.notesToPreviewVersion++;
+        const livePreview = sequencer.livePreview;
+        if (livePreview.items.length > 0) {
+            if (sequencer.playingId) {
+                for (const item of livePreview.items) {
+                    if (item.note.noteId === instrumentKey.noteId) {
+                        item.isPlaying = false;
+                        item.note.length = quantizeBeat(sequencer, item.note.length);
+                        livePreview._version += 1;
+                    }
+                }
+            } else {
+                filterInPlace(livePreview.items, item => {
+                    // Probably get rid of anything we added while
+                    // playing, while we're at it
+                    return item.isPlaying 
+                        && item.note.noteId !== instrumentKey.noteId
+                })
+            }
         }
 
         releaseKey(instrumentKey.index, instrumentKey.noteId);
@@ -497,9 +510,9 @@ export function imApp(
 
     if (blur) {
         releaseAllKeys();
-        if (ctx.sequencer.notesToPreview.length) {
-            ctx.sequencer.notesToPreview.length = 0;
-            ctx.sequencer.notesToPreviewVersion++;
+        if (ctx.sequencer.livePreview.items.length) {
+            ctx.sequencer.livePreview.items.length = 0;
+            ctx.sequencer.livePreview._version += 1;
         }
         ctx.blurredState = true;
     }

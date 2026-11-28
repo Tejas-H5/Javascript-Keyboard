@@ -114,3 +114,8 @@ export function resizeValuePool<T>(arr: T[], wantedLength: number, defaultVal: T
         }
     }
 }
+
+// Can makes intent more clear in some cases
+export function clearArray<T>(arr: T[]) {
+    arr.length = 0;
+}

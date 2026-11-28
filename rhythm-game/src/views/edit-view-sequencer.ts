@@ -5,6 +5,8 @@ import { imSliderInput } from "components/slider.ts";
 import { imTextInputBegin, imTextInputEnd } from "components/text-input.ts";
 import { debugFlags } from "debug-flags.ts";
 import { getPlaybackSpeed } from "dsp/dsp-loop-interface.ts";
+import { el, ev, im, ImCache, imdom } from "imcf";
+import { BLOCK, COL, cssVars, END, imui, INLINE_BLOCK, NA, PERCENT, PX, REM, ROW } from "imcf/im-ui";
 import {
     getBottomRowStartRowNoteId,
     getHighestNoteId,
@@ -47,24 +49,22 @@ import {
     isItemBeingPlayed,
     isItemRangeSelected,
     NoteMapEntry,
+    quantizeBeat,
     SequencerState,
     setCursorSnap
 } from "state/sequencer-state.ts";
 import { filteredCopy } from "utils/array-utils.ts";
 import { assert, unreachable } from "utils/assert.ts";
 import { copyToClipboard } from "utils/clipboard.ts";
-import { el, ev, im, ImCache, imdom } from "imcf";
-import { BLOCK, COL, COL_REVERSE, cssVars, END, imui, INLINE_BLOCK, NA, PERCENT, PX, REM, ROW } from "imcf/im-ui";
-
+import { imModalBegin, imModalEnd } from "app-components/modal.ts";
 import { clamp, inverseLerp, lerp } from "utils/math-utils.ts";
 import { bytesToMegabytes, utf16ByteLength } from "utils/utf8.ts";
 import { GlobalContext, setLoadSaveModalOpen, setViewPlayCurrentChartTest } from "./app.ts";
 import { CHART_SAVE_DEBOUNCE_SECONDS } from "./edit-view.ts";
-import { isSavingAnyChart } from "./saving-chart.ts";
-import { cssVarsApp, getCurrentTheme } from "./styling.ts";
+import { imGameplayContainerBegin, imGameplayContainerEnd } from "./gameplay-elements.ts";
 import { imGameplayKeyboard, newGameplayState, recomputeGameplayStuff } from "./gameplay.ts";
-import { imGameplayContainerBegin, imGameplayContainerEnd, WANTED_ASPECT_RATIO, WANTED_ASPECT_RATIO_H, WANTED_ASPECT_RATIO_W } from "./gameplay-elements.ts";
-import { imModalBegin, imModalEnd } from "app-components/modal.ts";
+import { isSavingAnyChart } from "./saving-chart.ts";
+import { cssVarsApp } from "./styling.ts";
 
 
 export function getItemSequencerText(item: TimelineItem, key: InstrumentKey | undefined): string {
@@ -153,8 +153,6 @@ function newSequencerState(): SequencerUIState {
     };
 }
 
-const noItems: TimelineItem[] = [];
-
 /**
  * This component handles both the editing UI and the gameplay UI
  */
@@ -202,7 +200,7 @@ export function imSequencer(c: ImCache, ctx: GlobalContext) {
         }
     }
 
-    const previewItemsChanged = im.Memo(c, sequencer.notesToPreviewVersion);
+    const previewItemsChanged = im.Memo(c, sequencer.livePreview._version);
     const currentChartChanged = im.Memo(c, sequencer._currentChart);
 
     // Recompute the non-overlapping items in the sequencer timeline as needed
@@ -240,7 +238,7 @@ export function imSequencer(c: ImCache, ctx: GlobalContext) {
         // recompute the note order
         s.noteOrder.length = 0;
         for (const entry of s.notesMap.values()) {
-            if (entry.firstItem === null) {
+            if (entry.firstNoteItem === null) {
                 continue;
             }
             s.noteOrder.push(entry);
@@ -270,6 +268,19 @@ export function imSequencer(c: ImCache, ctx: GlobalContext) {
 
             if (!sequencer.playingId) {
                 previewNotes(ctx, s.notesToPlay);
+            }
+        }
+    }
+
+
+    // Update the live preview
+    if (sequencer.livePreview.items.length > 0) {
+        for (const item of sequencer.livePreview.items) {
+            if (item.isPlaying) {
+                const cursorPosQuantized = quantizeBeat(sequencer, currentCursor);
+                const quantizedLength    = quantizeBeat(sequencer, cursorPosQuantized - item.note.start)
+                item.note.length = Math.max(item.note.length, quantizedLength);
+                sequencer.livePreview._version += 1;
             }
         }
     }
@@ -623,7 +634,7 @@ export function imSequencer(c: ImCache, ctx: GlobalContext) {
             imdom.Str(c, ", time="); imdom.Str(c, (sequencer._time / 1000).toFixed(3)); imdom.Str(c, "s");
 
             imui.Begin(c, ROW); imui.Flex(c); imui.Justify(c, END); {
-                if (im.If(c) && sequencer.notesToPreview.length > 0) {
+                if (im.If(c) && sequencer.livePreview.items.length > 0) {
                     imdom.Str(c, "TAB -> place, DEL or ~ -> delete");
                 } im.IfEnd(c);
             } imui.End(c);
@@ -1045,13 +1056,13 @@ function imSequencerInternal(c: ImCache, ctx: GlobalContext, s: SequencerUIState
             imSequencerNotesUI(c, "measures", s.measures, null, ctx, s);
             imSequencerNotesUI(c, "bpm", s.bpmChanges, null, ctx, s);
             im.For(c); for (const entry of s.noteOrder) {
-                assert(!!entry.firstItem);
-                const key = getKeyForNote(ctx.keyboard, entry.firstItem.noteId);
+                assert(!!entry.firstNoteItem);
+                const key = getKeyForNote(ctx.keyboard, entry.firstNoteItem.noteId);
                 if (!key) {
                     continue;
                 }
 
-                const text = getItemSequencerText(entry.firstItem, key);
+                const text = getItemSequencerText(entry.firstNoteItem, key);
                 imSequencerNotesUI(
                     c,
                     text,

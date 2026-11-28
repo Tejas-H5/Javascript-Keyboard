@@ -4,6 +4,7 @@ import { beatsToMs, msToBeats } from "utils/music-theory-utils.ts";
 import { numbersToVariableLengthBase64, variableLengthBase64ToNumbers } from "utils/vlbase64.ts";
 import { getMusicNoteText } from "./keyboard-state.ts";
 import { GlobalContext } from "views/app.ts";
+import { getTime } from "utils/time.ts";
 
 export type SequencerChart = {
     id: number;
@@ -349,7 +350,7 @@ export function itemLength(item: TimelineItem): number {
 export function sequencerChartInsertItems(chart: SequencerChart, itemsToInsert: TimelineItem[]) {
     if (isReadonlyChart(chart)) return;
 
-    chart._lastUpdated = Date.now();
+    chart._lastUpdated = getTime();
 
     itemsToInsert = itemsToInsert.filter(item => !isDegenerateItem(item));
 
@@ -439,7 +440,7 @@ function isDegenerateItem(item: TimelineItem) {
 export function sequencerChartRemoveItems(chart: SequencerChart, items: TimelineItem[]): TimelineItem[] {
     if (isReadonlyChart(chart)) return[];
 
-    chart._lastUpdated = Date.now();
+    chart._lastUpdated = getTime();
 
     if (items.length === 0) return [];
 

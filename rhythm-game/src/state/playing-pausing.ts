@@ -55,7 +55,7 @@ export function playFromLastMeasure(ctx: GlobalContext, options: PlayOptions = {
     const cursorStart = sequencer.cursor;
     const lastMeasureStart = getLastMeasureBeats(chart, cursorStart);
 
-    startPlaying(ctx, lastMeasureStart, sequencer.cursor, options);
+    startPlaying(ctx, lastMeasureStart, undefined, options);
 }
 
 export function playFromCursor(ctx: GlobalContext, options: PlayOptions = {}) { 

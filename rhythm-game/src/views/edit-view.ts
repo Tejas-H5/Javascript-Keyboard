@@ -1,5 +1,6 @@
-import { imui, ROW } from "imcf/im-ui";
 import { pressKey } from "dsp/dsp-loop-interface.ts";
+import { im, ImCache } from "imcf";
+import { imui, ROW } from "imcf/im-ui";
 import { getKeyForKeyboardKey } from "state/keyboard-state.ts";
 import {
     playFromCursor,
@@ -15,6 +16,7 @@ import {
     getLastMeasureBeats,
     getNextMeasureBeats,
     getPlaybackDuration,
+    getTimeForBeats,
     isReadonlyChart,
     newTimelineItemBpmChange,
     newTimelineItemMeasure,
@@ -28,9 +30,11 @@ import {
     deleteRange,
     getCurrentPlayingTimeIntoChart,
     getSelectionStartEndIndexes,
+    getSequencerPlaybackOrEditingCursor,
     handleMovement,
     handleMovementAbsolute,
     hasRangeSelection,
+    quantizeBeat,
     recomputeState,
     setCursorSnap,
     setTimelineNoteAtPosition,
@@ -38,7 +42,8 @@ import {
     transposeSelectedItems
 } from "state/sequencer-state.ts";
 import { APP_VIEW_PLAY_CHART, EditViewState } from "state/ui-state.ts";
-import { im, ImCache, imdom, el, ev, } from "imcf";
+import { clearArray } from "utils/array-utils.ts";
+import { getTime } from "utils/time.ts";
 import { imSequencer } from "views/edit-view-sequencer.ts";
 import {
     copyNotesToTempStore,
@@ -49,8 +54,8 @@ import {
     setViewChartSelect,
     undoSequencerEdit
 } from "./app.ts";
-import { runSaveCurrentChartTask } from "./saving-chart.ts";
 import { imLoadSaveSidebar } from "./edit-view-load-save-sidebar.ts";
+import { runSaveCurrentChartTask } from "./saving-chart.ts";
 
 const OVERPLAY_MS = 1000;
 
@@ -110,26 +115,52 @@ function handleEditChartKeyDown(ctx: GlobalContext, editView: EditViewState): bo
     }
 
 
-    if (key === "Tab") {
-        const amnt = shiftPressed ? -sequencer.cursorSnap : sequencer.cursorSnap;
-        handleMovement(sequencer, amnt, false, false);
+    const tildePressed = (key === "`" || key === "~");
+    if (key === "Tab" || tildePressed) {
+        if (sequencer.livePreview.items.length > 0) {
+            // Add or delete the previewed notes to the sequencer depending on tab or ~, 
+            // then push the cursor forwards
+            let shouldDelete = tildePressed;
+            if (!sequencer.playingId || !shouldDelete) {
+                // Actually if we've just played this epic solo I dont want it
+                // to get randomly deleted, soo maybe we just do nothing in this case.
+                let pos = -1;
+                for (const previewItem of sequencer.livePreview.items) {
+                    const quantizedLength = quantizeBeat(sequencer, previewItem.note.length);
+                    setTimelineNoteAtPosition(
+                        chart,
+                        previewItem.note.start,
+                        quantizedLength,
+                        previewItem.note.noteId,
+                        !tildePressed,
+                    );
+                    pos = Math.max(pos, previewItem.note.start + quantizedLength);
+                }
 
-        // Add the previewed notes to the sequencer, push forwards
-        for (const note of sequencer.notesToPreview) {
-            setTimelineNoteAtPosition(
-                chart,
-                note.start,
-                sequencer.cursorSnap,
-                note.noteId,
-                true,
-            );
-            note.start += amnt;
+                if (pos !== -1) {
+                    handleMovement(sequencer, pos - sequencer.cursor, false, false);
+                }
+
+                if (sequencer.playingId) {
+                    // Only makes sense to clear the preview in the playing workflow.
+                    // In the paused workflow I might want to press tab repeatedly to keep
+                    // adding those notes.
+                    clearArray(sequencer.livePreview.items);
+                } else {
+                    for (const item of sequencer.livePreview.items) {
+                        item.note.start = sequencer.cursor;
+                        item.note.length = sequencer.cursorSnap;
+                    }
+                }
+            }
+        } else {
+            handleMovement(sequencer, (shiftPressed ? -1 : 1) * sequencer.cursorSnap, false, false);
         }
 
         return true;
     }
 
-    if (key === "Delete" || key === "`" || key === "~") {
+    if (key === "Delete") {
         if (hasRangeSelection(sequencer)) {
             const [start, end] = getSelectionStartEndIndexes(sequencer);
             if (start !== -1 && end !== -1) {
@@ -138,54 +169,6 @@ function handleEditChartKeyDown(ctx: GlobalContext, editView: EditViewState): bo
                 return true;
             }
         }
-
-        // Remove the previewed notes to the sequencer, push forwards.
-        // Technically, the preview is the exact opposite feedback we are supposed to give the user here.
-        // But this method of deleting notes seems good enough to offset that fact for now
-        if (sequencer.notesToPreview.length > 0) {
-            const amnt = shiftPressed ? -sequencer.cursorSnap : sequencer.cursorSnap;
-            handleMovement(sequencer, amnt, false, false);
-
-            for (const note of sequencer.notesToPreview) {
-                setTimelineNoteAtPosition(
-                    chart,
-                    note.start,
-                    sequencer.cursorSnap,
-                    note.noteId,
-                    false,
-                );
-                note.start += amnt;
-            }
-        }
-    }
-
-    const instrumentKey = getKeyForKeyboardKey(keyboard, key);
-    if (instrumentKey && !altPressed && !ctrlPressed) {
-        // need to handle '/' even though it wasn't actually pressed.
-        // hence not early returning on repeats
-
-        // play the instrument
-        {
-            pressKey(instrumentKey.index, instrumentKey.noteId, isRepeat);
-        }
-
-        if (instrumentKey.noteId !== -1) {
-            // insert notes into the sequencer
-            if (!isRepeat) {
-                const pos = sequencer.cursor;
-
-                if (!isRepeat) {
-                    sequencer.notesToPreview.push(newTimelineItemNote(
-                        instrumentKey.noteId, 
-                        pos,
-                        sequencer.cursorSnap
-                    ));
-                    sequencer.notesToPreviewVersion++;
-                }
-            }
-        }
-
-        return true;
     }
 
     // need to move by the current beat snap.
@@ -314,6 +297,11 @@ function handleEditChartKeyDown(ctx: GlobalContext, editView: EditViewState): bo
     }
 
     if (key === "Escape") {
+        if (sequencer.livePreview.items.length > 0) {
+            clearArray(sequencer.livePreview.items);
+            return true;
+        }
+
         if (sequencer.playingId) {
             stopPlayback(ctx);
             return true;
@@ -363,6 +351,38 @@ function handleEditChartKeyDown(ctx: GlobalContext, editView: EditViewState): bo
             const newBpmChange = newTimelineItemBpmChange(start, bpm);
             sequencerChartInsertItems(chart, [newBpmChange]);
         }
+        return true;
+    }
+
+    const instrumentKey = getKeyForKeyboardKey(keyboard, key);
+    if (instrumentKey) {
+        // need to handle '/' even though it wasn't actually pressed.
+        // hence not early returning on repeats
+
+        // play the instrument
+        {
+            pressKey(instrumentKey.index, instrumentKey.noteId, isRepeat);
+        }
+
+        if (instrumentKey.noteId !== -1) {
+            // insert notes into the sequencer
+            if (!isRepeat) {
+                // NOTE: this singular codepath actually supports two workflows:
+                // 1) Having the editor paused, and incrementally committing notes
+                // 2) Adding notes live while the music is already playing. 
+                //      It's a lot harder to do this, but surely once you have
+                //      enough skill, this would be a lot nicer of a way to play stuff.
+                const cursorPos          = getSequencerPlaybackOrEditingCursor(sequencer);
+                const cursorPosQuantized = quantizeBeat(sequencer, cursorPos);
+                const noteItem           = newTimelineItemNote(instrumentKey.noteId, cursorPosQuantized, sequencer.cursorSnap);
+                sequencer.livePreview.items.push({
+                    note:      noteItem,
+                    isPlaying:    true,
+                });
+                sequencer.livePreview._version++;
+            }
+        }
+
         return true;
     }
 

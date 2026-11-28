@@ -147,10 +147,14 @@ export function newKeyboardState(): KeyboardState {
             //  1 3 5 6 8 10 12 13 ...
             //  ...
             //
-            //  Some keys are actually dead now! We could use them for other things later.
-            //  TO be exactly like a piano we need to detect which side of a dead key a person
-            //  pushed down on it on and trigger whichever live key is closest.
-            //  If you couldn't alread tell, this is impossible.
+            // Some keys are actually dead now! We could use them for other things later.
+            // This sounds like keys are being wasted, but it has some interesting consequences.
+            // Songs transcribed at the wrong key can actually be transposed up/down such 
+            // that you're no longer using sharps and this can make the exact same 
+            // song at least in terms of relative pitches much easier to play - 
+            // The transition from E -> F is the same as F -> F# for example so
+            // if the song has a lot of F -> F# transitions, transposing it down
+            // one semitone can make those transitions E -> F instead.
 
             let totalNumCols = 0;
             for (const row of pianoKeys) {

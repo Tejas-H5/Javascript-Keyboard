@@ -56,7 +56,7 @@ export const debugFlags: DebugFlags = {
     testPracticeMode:  OFF,
     testResultsView:   OFF,
 
-    testChart:         "Fantasia",
+    testChart:         "Free bird ?",
 
     testFixDatabase: OFF,
 

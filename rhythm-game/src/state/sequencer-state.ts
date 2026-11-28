@@ -8,6 +8,7 @@ import {
     getBeatsForTime,
     getBeatsIndexesExclusive,
     getBpmChangeItemBeforeBeats,
+    getChartDurationInBeats,
     getItemEndTime,
     getItemIdxAtBeat,
     getItemStartTime,
@@ -30,6 +31,7 @@ import {
 import { unreachable } from "utils/assert.ts";
 import { GlobalContext } from "views/app.ts";
 import { setSequencerStoppedPlaying } from "./playing-pausing.ts";
+import { getTime } from "utils/time.ts";
 
 export const SEQUENCER_ROW_COLS = 8;
 
@@ -71,8 +73,12 @@ export type SequencerState = {
     scheduledKeyPressesFirstItemStart: number;
     scheduledKeyPressesPlaybackSpeed: number;
 
-    notesToPreview: NoteItem[];
-    notesToPreviewVersion: number;
+    livePreview: {
+        // Allows us to play something in realtime, then 'commit' or 'reject' the outcome.
+        // Disabled when this thing is empty.
+        items: LivePreviewItem[];
+        _version: number;
+    }
 
     // Derived fields  
     _currentChart: SequencerChart;
@@ -84,6 +90,11 @@ export type SequencerState = {
     _time: number;
 
 };
+
+type LivePreviewItem = { 
+    note: NoteItem;
+    isPlaying: boolean;
+}
 
 export function getCursorStartTime(state: SequencerState): number {
     return getTimeForBeats(state._currentChart, state.cursor);
@@ -162,6 +173,8 @@ export function setTimelineNoteAtPosition(
     noteId: number,
     onOrOff: boolean,
 ) {
+    if (rangeLen <= 0) return;
+
     const timeline = chart.timeline;
 
     const rangeEnd = rangeStart + rangeLen;
@@ -317,8 +330,10 @@ export function newSequencerState(): SequencerState {
         playingTimeout: 0,
         reachedLastNote: false,
 
-        notesToPreview: [],
-        notesToPreviewVersion: 0,
+        livePreview: {
+            items: [],
+            _version: 0,
+        },
 
         _lastBpmChange: undefined,
         _time: 0,
@@ -477,7 +492,7 @@ export function isItemRangeSelected(sequencer: SequencerState, item: TimelineIte
 export type NoteMapEntry = { 
     noteId: number;
     items: NoteItem[];
-    firstItem: NoteItem | null;
+    firstNoteItem: NoteItem | null;
     previewItems: NoteItem[];
 };
 
@@ -495,7 +510,7 @@ export function getTimelineMusicNoteThreads(
     for (const val of dstNotesMap.values()) {
         val.items.length = 0;
         val.previewItems.length = 0;
-        val.firstItem = null;
+        val.firstNoteItem = null;
     }
 
     for (let i = 0; i < timeline.length; i++) {
@@ -516,11 +531,11 @@ export function getTimelineMusicNoteThreads(
                 noteId: item.noteId,
                 items: [],
                 previewItems: [],
-                firstItem: null
+                firstNoteItem: null
             };
 
             entry.noteId = item.noteId;
-            if (entry.firstItem === null) entry.firstItem = item;
+            if (entry.firstNoteItem === null) entry.firstNoteItem = item;
             entry.items.push(item);
 
             dstNotesMap.set(item.noteId, entry);
@@ -530,19 +545,25 @@ export function getTimelineMusicNoteThreads(
         unreachable(item);
     }
 
-    for (const item of sequencer.notesToPreview) {
-        const entry = dstNotesMap.get(item.noteId) ?? {
-            noteId: item.noteId,
-            items: [],
-            previewItems: [],
-            firstItem: null
+    for (const item of sequencer.livePreview.items) {
+        const noteItem = item.note;
+        const noteId   = noteItem.noteId;
+
+        const entry = dstNotesMap.get(noteId) ?? {
+            noteId:        noteId,
+            items:         [],
+            previewItems:  [],
+            firstNoteItem: null
         };
 
-        entry.noteId = item.noteId;
-        if (entry.firstItem === null) entry.firstItem = item;
-        entry.previewItems.push(item);
+        entry.noteId = noteId; 
+        if (entry.firstNoteItem === null) {
+            entry.firstNoteItem = noteItem;
+        }
 
-        dstNotesMap.set(item.noteId, entry);
+        entry.previewItems.push(noteItem);
+
+        dstNotesMap.set(noteId, entry);
     }
 }
 
@@ -692,3 +713,16 @@ export function getCurrentChartOrNullIfLoading(ctx: GlobalContext) {
     return ctx.repo.charts.loading ? null : getCurrentChart(ctx);
 }
 
+
+// Almost like beat snapping, but we round to the next beat if we're close enough
+// by a specific threashold, rather than flooring, ceiling or rounding
+export function quantizeBeat(sequencer: SequencerState, beatLength: number) {
+    const quantizedLengthLo = getSnappedBeats(beatLength, sequencer.cursorSnap)
+    const quantizedLengthHi = quantizedLengthLo + sequencer.cursorSnap;
+    let quantizedLength = quantizedLengthLo;
+    const tolerance = sequencer.cursorSnap / 4;
+    if (Math.abs(quantizedLengthHi - beatLength) < tolerance) {
+        quantizedLength = quantizedLengthHi;
+    }
+    return quantizedLength;
+}

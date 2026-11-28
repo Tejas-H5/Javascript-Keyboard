@@ -974,9 +974,10 @@ function imGameplayKeyLane(
                     imKeyboardLaneNote(c, gameplayState, keyState, item, !sequencer);
                 } 
                 if (sequencer) {
-                    for (const item of sequencer?.notesToPreview) {
-                        if (item.noteId === instrumentKey.noteId) {
-                            imKeyboardLaneNote(c, gameplayState, keyState, item, !sequencer);
+                    for (const item of sequencer.livePreview.items) {
+                        const note = item.note;
+                        if (note.noteId === instrumentKey.noteId) {
+                            imKeyboardLaneNote(c, gameplayState, keyState, note, !sequencer);
                         }
                     }
                 }

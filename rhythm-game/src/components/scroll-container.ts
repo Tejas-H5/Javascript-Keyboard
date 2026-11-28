@@ -5,22 +5,22 @@ import { COL, getScrollVHEx, imui, ROW } from "imcf/im-ui";
 // NOTE: if all we need is idx, let's just inline it.
 export type ScrollContainer = {
     root: HTMLElement | null;
-    isScrolling:     boolean;
-    smoothScroll:    boolean;
+    isScrolling: boolean;
+    smoothScroll: boolean;
 
-    wantedScrollOffsetViewport: number; 
-    wantedScrollOffsetItem: number; 
+    wantedScrollOffsetViewport: number;
+    wantedScrollOffsetItem: number;
 
-    _scrollTopLast:   number;
+    _scrollTopLast: number;
     _scrollTopStableFramesLast: number;
-    _wantedScrollOffsetViewportLast: number; 
-    _wantedScrollOffsetItemLast: number; 
+    _wantedScrollOffsetViewportLast: number;
+    _wantedScrollOffsetItemLast: number;
 };
 
 export function newScrollContainer(): ScrollContainer {
     return {
-        root:         null,
-        isScrolling:  false,
+        root: null,
+        isScrolling: false,
         smoothScroll: false,
         wantedScrollOffsetViewport: 0.5,
         wantedScrollOffsetItem: 0.5,
@@ -75,7 +75,7 @@ export function imScrollContainerEnd(c: ImCache) {
 // TODO: move this into ScrollContainer, make this a side-effect of ending the container
 export function scrollToItem(c: ImCache, sc: ScrollContainer, root: HTMLElement) {
     const scrollParent = sc.root;
-    if (!scrollParent)  return;
+    if (!scrollParent) return;
     if (!sc.isScrolling) return;
     if (root.parentNode === null) return;
     if (sc._scrollTopStableFramesLast > 10) {
