@@ -61,11 +61,17 @@ function getLowerCase(key: string) {
 }
 
 export function getKeyForKeyboardKey(state: KeyboardState, key: string): InstrumentKey | undefined {
-    return state.flatKeys.find(k => k.keyboardKeyNormalized === imdom.getNormalizedKey(key));
+    return state
+        .flatKeys
+        .find(k => k.keyboardKeyNormalized === imdom.getNormalizedKey(key));
 }
 
 function newKey(k: string): InstrumentKey {
-    const key = k === "↵" ? "Enter" : k.toLowerCase();
+    const key = 
+        k === "↵" ? "Enter" : 
+        k === "^" ? "RShift" :
+        k.toLowerCase();
+
     return {
         keyboardKey: key,
         keyboardKeyNormalized: imdom.getNormalizedKey(key),
@@ -184,7 +190,6 @@ export function newKeyboardState(): KeyboardState {
                             key.noteText = getNoteText(noteIndex);
                             key.noteId = noteIndex;
                             maxNoteIdx = noteIndex;
-
                             noteIndex += 1
                         } else {
                             key.noteText = "-"

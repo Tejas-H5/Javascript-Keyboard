@@ -27,7 +27,6 @@ import { filterInPlace } from "utils/array-utils.ts";
 import { assert, unreachable } from "utils/assert.ts";
 import { el, im, ImCache, imdom } from "imcf";
 import { BLOCK, COL, imui, isEditingTextSomewhereInDocument, NA, PX } from "imcf/im-ui";
-
 import { CANCELLED, DONE, Done, getTasks, Then } from "utils/async-utils.ts";
 import { imChartSelect } from "views/chart-select.ts";
 import { imEditView } from "views/edit-view.ts";
@@ -388,7 +387,10 @@ function newKeyPressState(e: KeyboardEvent): KeyPressState {
 }
 
 function getKeyPressState(e: KeyboardEvent, dst: KeyPressState) {
-    const key = e.key;
+    let key = e.key;
+    if (key === "Shift" && e.location === KeyboardEvent.DOM_KEY_LOCATION_RIGHT) {
+        key = "RShift";
+    }
     dst.key = key;
     dst.keyUpper = key.toUpperCase();
     dst.ctrlPressed = e.ctrlKey || e.metaKey;
@@ -425,6 +427,7 @@ function getKeyPressState(e: KeyboardEvent, dst: KeyPressState) {
     }
     dst.hAxis = hAxis;
 }
+
 // Contains ALL logic
 export function imApp(
     c: ImCache,

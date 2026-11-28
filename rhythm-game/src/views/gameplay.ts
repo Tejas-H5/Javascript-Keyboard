@@ -35,6 +35,7 @@ import { clamp, inverseLerp, inverseLerp2, lerp, max } from "utils/math-utils.ts
 import { GlobalContext, setViewChartSelect, setViewEditChart } from "./app.ts";
 import { imGameplayContainerBegin, imGameplayContainerEnd } from "./gameplay-elements.ts";
 import { cssVarsApp, getCurrentTheme } from "./styling.ts";
+import { imBeginBlock, imEndBlock } from "ui-primitives/index.ts";
 
 const SIGNAL_LOOKAHEAD_BEATS = 0.25 * FRACTIONAL_UNITS_PER_BEAT;
 const GAMEPLAY_BEATS_VIEWPORT = 3 * FRACTIONAL_UNITS_PER_BEAT;
@@ -660,33 +661,59 @@ function imLetter(
 
     s.bgColor = letterColor ?? theme.bg;
 
-    imui.Begin(c, COL); imui.Size(c, width / 1.2, PX, 0, NA); imui.FontSize(c, Math.floor(width * 0.55), PX); imui.Align(c); imui.Justify(c); imui.ZIndex(c, 10); {
+    imBeginBlock(c, COL); {
+        imui.Size(c, 0.6 * width, PX, 0, NA);
+        imui.ZIndex(c, 10);
+        imui.FontSize(c, Math.floor(width * 0.55), PX);
+
         imui.Bg(c, "transparent");
         if (im.Memo(c, signal)) {
             const DEPRESS_AMOUNT = 3;
             imdom.setStyle(c, "transform", `translate(${DEPRESS_AMOUNT * signal}px, ${DEPRESS_AMOUNT * signal}px)`);
         }
 
-        const raisedHeight = 2;
+        const raisedHeight = 1.95;
         const raisedUnit = EM;
 
         if (im.If(c) && !isTopRowKey) {
-            imui.Begin(c, BLOCK); imui.Size(c, 0, NA, raisedHeight, raisedUnit); imui.End(c);
+            imui.Begin(c, BLOCK); {
+                imui.Size(c, 0, NA, raisedHeight, raisedUnit); 
+            } imui.End(c);
         } im.IfEnd(c);
 
-        imui.Begin(c, BLOCK); {
-            imui.Bg(c, s.bgColor.toString());
+        imBeginBlock(c, ROW); {
+            if (im.IsFirstRender(c)) {
+                imdom.setStyle(c, "border", "1px solid " + cssVarsApp.fg2);
+                imdom.setStyle(c, "aspectRatio", "1/1");
+                imdom.setStyle(c, "padding", "0.15em 0.2em 0.3em 0.2em");
+            }
+
+            imui.Bg(c, cssVarsApp.bg2.toString());
             imui.Fg(c, s.textColor.toString());
-            imui.Opacity(c, instrumentKey.noteId === -1 ? 0 : 1)
+            imui.Opacity(c, instrumentKey.noteId === -1 ? 0.3 : 1)
             imui.Size(c, 0, NA, 1.1, EM);
-            imui.FontSize(c, 1.8, EM);
-            imdom.ElBegin(c, el.B); {
-                imdom.Str(c, instrumentKey ? instrumentKey.text : "?");
-            } imdom.ElEnd(c, el.B);
-        } imui.End(c);
+            imui.FontSize(c, 1.2, EM);
+
+            imBeginBlock(c, ROW); {
+                if (im.IsFirstRender(c)) {
+                    imdom.setStyle(c, "border", "1px solid " + cssVarsApp.bg2);
+                    imdom.setStyle(c, "aspectRatio", "1/1");
+                    imdom.setStyle(c, "borderRadius", "10px");
+                }
+
+                imui.Size(c, 0, NA,  1.2, EM);
+                imui.Bg(c, s.bgColor.toString());
+
+                imdom.ElBegin(c, el.B); {
+                    imdom.Str(c, instrumentKey ? instrumentKey.text : "?");
+                } imdom.ElEnd(c, el.B);
+            } imEndBlock(c);
+        } imEndBlock(c);
 
         if (im.If(c) && isTopRowKey) {
-            imui.Begin(c, BLOCK); imui.Size(c, 0, NA, raisedHeight, raisedUnit); imui.End(c);
+            imui.Begin(c, BLOCK); {
+                imui.Size(c, 0, NA, raisedHeight, raisedUnit); 
+            } imui.End(c);
         } im.IfEnd(c);
     } imui.End(c);
 }
@@ -933,6 +960,7 @@ function imGameplayKeyLane(
     const theme = getCurrentTheme();
     imui.copyColor(theme.bg, s.currentBgColor);
     imui.lerpColor(theme.bg, theme.highlight, keyGain, s.currentBgColor);
+    s.currentBgColor.a = instrumentKey.noteId === -1 ? 0.3 : 1;
 
     imui.Begin(c, COL); imui.Align(c, STRETCH); imui.Justify(c, START); {
         imui.Begin(c, BLOCK); imui.Size(c, 100, PERCENT, 0, NA); imui.Relative(c); imui.Flex(c); {
@@ -942,7 +970,6 @@ function imGameplayKeyLane(
                 for (let i = 0; i < thread.length; i++) {
                     const item = thread[i];
                     if (item.type !== TIMELINE_ITEM_NOTE) continue;
-
 
                     imKeyboardLaneNote(c, gameplayState, keyState, item, !sequencer);
                 } 
@@ -987,7 +1014,16 @@ function imGameplayKeyLane(
             }
         }
 
-        imLetter(c, gameplayState, instrumentKey, thread, keyGain, letterColor, laneWidth, isTopRowKey);
+        imLetter(
+            c,
+            gameplayState,
+            instrumentKey,
+            thread,
+            keyGain,
+            letterColor,
+            laneWidth,
+            isTopRowKey
+        );
     } imui.End(c);
 }
 
@@ -1020,7 +1056,15 @@ export function imGameplayKeyboard(
 
                     const instrumentKey = row[j];
                     const isTopRowKey = i % 2 === 0;
-                    imGameplayKeyLane(c, ctx, gameplayState, instrumentKey, letterWidth, isTopRowKey, sequencer);
+                    imGameplayKeyLane(
+                        c,
+                        ctx,
+                        gameplayState,
+                        instrumentKey,
+                        letterWidth,
+                        isTopRowKey,
+                        sequencer
+                    );
                 }
             } im.ForEnd(c);
         } imui.End(c);

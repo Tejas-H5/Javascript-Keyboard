@@ -160,7 +160,7 @@ function handleEditChartKeyDown(ctx: GlobalContext, editView: EditViewState): bo
     }
 
     const instrumentKey = getKeyForKeyboardKey(keyboard, key);
-    if (instrumentKey && !shiftPressed && !altPressed && !ctrlPressed) {
+    if (instrumentKey && !altPressed && !ctrlPressed) {
         // need to handle '/' even though it wasn't actually pressed.
         // hence not early returning on repeats
 
@@ -169,17 +169,19 @@ function handleEditChartKeyDown(ctx: GlobalContext, editView: EditViewState): bo
             pressKey(instrumentKey.index, instrumentKey.noteId, isRepeat);
         }
 
-        // insert notes into the sequencer
-        if (!isRepeat) {
-            const pos = sequencer.cursor;
-
+        if (instrumentKey.noteId !== -1) {
+            // insert notes into the sequencer
             if (!isRepeat) {
-                sequencer.notesToPreview.push(newTimelineItemNote(
-                    instrumentKey.noteId, 
-                    pos,
-                    sequencer.cursorSnap
-                ));
-                sequencer.notesToPreviewVersion++;
+                const pos = sequencer.cursor;
+
+                if (!isRepeat) {
+                    sequencer.notesToPreview.push(newTimelineItemNote(
+                        instrumentKey.noteId, 
+                        pos,
+                        sequencer.cursorSnap
+                    ));
+                    sequencer.notesToPreviewVersion++;
+                }
             }
         }
 
