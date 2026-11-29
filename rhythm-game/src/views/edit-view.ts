@@ -42,7 +42,7 @@ import {
     transposeSelectedItems
 } from "state/sequencer-state.ts";
 import { APP_VIEW_PLAY_CHART, EditViewState } from "state/ui-state.ts";
-import { clearArray } from "utils/array-utils.ts";
+import { clearArray, filterInPlace } from "utils/array-utils.ts";
 import { getTime } from "utils/time.ts";
 import { imSequencer } from "views/edit-view-sequencer.ts";
 import {
@@ -299,6 +299,7 @@ function handleEditChartKeyDown(ctx: GlobalContext, editView: EditViewState): bo
     if (key === "Escape") {
         if (sequencer.livePreview.items.length > 0) {
             clearArray(sequencer.livePreview.items);
+            sequencer.livePreview._version += 1;
             return true;
         }
 
@@ -372,13 +373,19 @@ function handleEditChartKeyDown(ctx: GlobalContext, editView: EditViewState): bo
                 // 2) Adding notes live while the music is already playing. 
                 //      It's a lot harder to do this, but surely once you have
                 //      enough skill, this would be a lot nicer of a way to play stuff.
+
                 const cursorPos          = getSequencerPlaybackOrEditingCursor(sequencer);
                 const cursorPosQuantized = quantizeBeat(sequencer, cursorPos);
                 const noteItem           = newTimelineItemNote(instrumentKey.noteId, cursorPosQuantized, sequencer.cursorSnap);
                 sequencer.livePreview.items.push({
                     note:      noteItem,
-                    isPlaying:    true,
+                    isPlaying: true,
                 });
+
+                if (!sequencer.playingId) {
+                    filterInPlace(sequencer.livePreview.items, item => item.isPlaying);
+                }
+
                 sequencer.livePreview._version++;
             }
         }
@@ -419,7 +426,7 @@ export function imEditView(c: ImCache, ctx: GlobalContext) {
     const currentTime = getCurrentPlayingTimeIntoChart(sequencer);
     const duration = getPlaybackDuration(sequencer._currentChart);
     if (currentTime > duration + OVERPLAY_MS) {
-        stopPlayback(ctx);
+        // stopPlayback(ctx);
     }
 
     imui.Begin(c, ROW); imui.Flex(c); {

@@ -1,5 +1,5 @@
 import { EffectRackPreset, effectRackToPreset, getDefaultSineWaveEffectRack, KeyboardConfig, newKeyboardConfig } from "state/keyboard-config.ts";
-import { DISPATCHED_LATER, Done, Then } from "utils/async-utils.ts";
+import { DONE_ALREADY, Done, Then } from "utils/async-utils.ts";
 import { getDspLoopClassUrl } from "./dsp-loop-class-url.ts";
 import { DspInfo, DspLoopMessage, DSPPlaySettings, newDspPlaySettings } from "./dsp-loop.ts";
 
@@ -190,7 +190,6 @@ function areEqual(a: [number, number, number][], b: [number, number, number][]):
 }
 
 export function audioLoopDispatch(message: DspLoopMessage) {
-    console.log("audio loop dispatch", message)
     if (!dspPort) {
         return;
     }
@@ -268,6 +267,6 @@ export function initDspLoopInterface(onDspMessage: () => void, then: Then<boolea
         return then(true);
     });
 
-    return DISPATCHED_LATER;
+    return DONE_ALREADY;
 }
 

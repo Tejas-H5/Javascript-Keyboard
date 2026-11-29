@@ -354,7 +354,10 @@ export function syncPlayback(sequencer: SequencerState, dspInfo: DspInfo) {
             return;
         }
 
-        setSequencerStoppedPlaying(sequencer);
+        // I think I want to allow playing way pastt hee nd. We can always press [home] to
+        // return to the start. (sorry for people without a real keyboard, why are you evne
+        // playing this game though)
+        // setSequencerStoppedPlaying(sequencer);
         return;
     }
 

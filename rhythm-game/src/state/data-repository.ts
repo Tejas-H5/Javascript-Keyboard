@@ -1,6 +1,6 @@
 import { getAllBundledCharts, getAllBundledChartsMetadata } from "assets/bundled-charts.ts";
 import { assert } from "utils/assert.ts";
-import { CANCELLED, DONE, Done, PARALLELISM, Result, Then, trackTask } from "utils/async-utils.ts";
+import { CANCELLED, DONE, Done, DONE_ALREADY, DONE_LATER, Result, Then, trackTask } from "utils/async-utils.ts";
 import * as idb from "utils/indexed-db.ts";
 import { utf16ByteLength } from "utils/utf8.ts";
 import { EffectRackPreset, EffectRackPresetMetadata, effectRackPresetToMetadata, KeyboardConfig } from "./keyboard-config.ts";
@@ -61,7 +61,7 @@ export type DataRepository = {
     };
 };
 
-export function newDataRepository(cb: Then<DataRepository>): Done {
+export function initDataRepository(cb: Then<DataRepository>): Done {
     cb = trackTask("Loading data repository", cb);
 
     return idb.openConnection("KeyboardRhythmGameIDB", tablesVersion, tables, {
@@ -191,10 +191,13 @@ export function cleanupChartRepo(repo: DataRepository, cb: Then<void>): Done {
         let count = metadatas.length;
         function onProcessedChart(): Done {
             count--;
-            return PARALLELISM;
+            if (count === 0) {
+                return cb()
+            }
+            return DONE_LATER;
         }
 
-        return PARALLELISM;
+        return DONE_LATER;
     });
 }
 

@@ -384,19 +384,22 @@ export function processSample(s: DspState, idx: number) {
 
         // stop playback once we've reached the last note or the scheduled end time, and
         // have finished playing all other notes
-        const playedAllScheduledKeys = trackPlayback.scheduledPlaybackCurrentIdx >= trackPlayback.scheduleKeys.keys.length;
-        if (playedAllScheduledKeys) {
-            const playedForScheduledDuration = trackPlayback.scheduledPlaybackTime > trackPlayback.scheduleKeys.timeEnd;
-            if (playedForScheduledDuration) {
-                const playedAllKeys = trackPlayback.scheduedKeysCurrentlyPlaying.length === 0;
-                if (playedAllKeys) {
-                    log(
-                        "stopped playing",
-                        trackPlayback.scheduledPlaybackCurrentIdx,
-                        trackPlayback.scheduledPlaybackTime,
-                        trackPlayback.scheduleKeys.timeEnd,
-                    );
-                    stopPlayingScheduledKeys(s);
+        const playPastTheEnd = true;
+        if (!playPastTheEnd) {
+            const playedAllScheduledKeys = trackPlayback.scheduledPlaybackCurrentIdx >= trackPlayback.scheduleKeys.keys.length;
+            if (playedAllScheduledKeys) {
+                const playedForScheduledDuration = trackPlayback.scheduledPlaybackTime > trackPlayback.scheduleKeys.timeEnd;
+                if (playedForScheduledDuration) {
+                    const playedAllKeys = trackPlayback.scheduedKeysCurrentlyPlaying.length === 0;
+                    if (playedAllKeys) {
+                        log(
+                            "stopped playing",
+                            trackPlayback.scheduledPlaybackCurrentIdx,
+                            trackPlayback.scheduledPlaybackTime,
+                            trackPlayback.scheduleKeys.timeEnd,
+                        );
+                        stopPlayingScheduledKeys(s);
+                    }
                 }
             }
         }

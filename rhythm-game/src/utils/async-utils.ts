@@ -11,19 +11,17 @@ import { assert } from "./assert";
 
 // Don't forget to continue your continuations
 export type Done = number & { readonly __ThenResult: unique symbol };
-export const DONE = undefined as unknown as Done; // This is where the continuation continued.
-// Some other alternatives to 'DONE' to make intent more clear
-export const CANCELLED = DONE;        // This action was cancelled. We aren't calling the user's callback on purpose.
-export const DISPATCHED_LATER = DONE; // This action dispatched callbacks in an unusual way. You'll need to review it's correctness.
-export const PARALLELISM = DONE;      // We are calling many things at once, and continuing once it's all completed. You'll need to review it's correctness.
-
 export type Then<T> = (value: T) => Done;
+// Callbacks should return this to explicitly indicate that no further continuations need to be called.
+export const DONE = undefined as unknown as Done;
+// Use These in places where it looks like we should have called a continuation, but we didn't on purpose:
+export const CANCELLED = DONE;
+export const DONE_ALREADY = DONE;
+export const DONE_LATER = DONE;
+
 
 // RUST mentioned?!?
-export type Result<T, E=string> = 
- | { value: T; }
- | { error: E  }
- ;
+export type Result<T, E=string> = | { value: T; } | { error: E  };
 
 // Allows callsite to choose if they want to treat value not found because it wasn't found
 // and value wasn't found because we encountered an error while finding it the same or differently.

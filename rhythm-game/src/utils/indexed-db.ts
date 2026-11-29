@@ -21,7 +21,7 @@
 
 import { filterInPlace } from "./array-utils";
 import { assert } from "./assert";
-import { DISPATCHED_LATER, DONE, Then, Done, Result, GetResult } from "./async-utils";
+import { DONE_ALREADY, DONE, Then, Done, Result, GetResult } from "./async-utils";
 
 export function bytesToMegabytes(bytes: number) {
     return bytes / 1024 / 1024;
@@ -36,7 +36,7 @@ function getEstimatedDataUsage(then: Then<number | undefined>): Done {
         if (!val.usage) return then(undefined);
         return then(bytesToMegabytes(val.usage));
     });
-    return DISPATCHED_LATER;
+    return DONE_ALREADY;
 }
 
 export type SingleTableDefiniton<T> = {
@@ -188,7 +188,7 @@ export function openConnection(
         methods.onBlocked(event);
     };
 
-    return DISPATCHED_LATER;
+    return DONE_ALREADY;
 }
 
 export type TransactionData = { raw: IDBTransaction; };
@@ -272,7 +272,7 @@ export function getOne<T>(
         then({ error: "" + err });
     }
 
-    return DISPATCHED_LATER;
+    return DONE_ALREADY;
 }
 
 export function getAll<T>(tx: ReadTransaction, table: SingleTableDefiniton<T>, cb: Then<T[]>): Done {
@@ -338,10 +338,10 @@ export function putMany(
     function finished() {
         count--;
         if (count === 0) cb(true);
-        return DISPATCHED_LATER;
+        return DONE_ALREADY;
     }
 
-    return  DISPATCHED_LATER;
+    return  DONE_ALREADY;
 }
 
 /**
@@ -379,10 +379,10 @@ export function deleteMany(
     function finished() {
         count--;
         if (count === 0) cb();
-        return DISPATCHED_LATER;
+        return DONE_ALREADY;
     }
 
-    return DISPATCHED_LATER;
+    return DONE_ALREADY;
 }
 
 /**
@@ -411,7 +411,7 @@ export function createOne<T>(
         cb({ error: "" + err });
     }
 
-    return DISPATCHED_LATER;
+    return DONE_ALREADY;
 }
 
 /**
@@ -524,7 +524,7 @@ export function updateData<TData, TMetadata>(
         return onGet();
     });
 
-    return DISPATCHED_LATER;
+    return DONE_ALREADY;
 
     function onGet() {
         if (existingData && existingMetadata) {
@@ -543,11 +543,11 @@ export function updateData<TData, TMetadata>(
                 if (count === 2) {
                     return cb({ value: { data: newData, metadata: newMetadata } });
                 }
-                return DISPATCHED_LATER;
+                return DONE_ALREADY;
             }
         }
 
-        return DISPATCHED_LATER;
+        return DONE_ALREADY;
     }
 }
 
@@ -643,10 +643,10 @@ export function putData<TData, TMetadata>(
     function onWritten(): Done {
         count++;
         if (count === 2) return cb(true);
-        return DISPATCHED_LATER;
+        return DONE_ALREADY;
     }
 
-    return DISPATCHED_LATER;
+    return DONE_ALREADY;
 }
 
 // Allows object references to be stable
@@ -673,10 +673,10 @@ export function deleteData<TData, TMetadata>(
     function onDeleted(): Done {
         completed++;
         if (completed === 2) return cb();
-        return DISPATCHED_LATER;
+        return DONE_ALREADY;
     }
 
-    return DISPATCHED_LATER;
+    return DONE_ALREADY;
 }
 
 

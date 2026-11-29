@@ -10,12 +10,11 @@ NOTE: I have no idea if this can work or not, or how hard it would be, or how lo
 
 - [x] Have basic gameplay, doesnt have to look/feel good
 - [x] Have a basic chart editor that can place notes and play them, doesn't have to actually be good
-- [...] Make some songs, see if it is possible to play them
+- [x] Make some songs, see if it is possible to play them
+- [x] Add a way to customize the keyboard's sound
 - [ ] Make gameplay look good
 - [ ] Make chart-select look good
 - [ ] Make buttons look and sound good
-- [ ] Make buttons look and sound good
-- [ ] Add a way to customize the keyboard's sound
 - [ ] Improve the keyboard's sound
 
 ## Architecture

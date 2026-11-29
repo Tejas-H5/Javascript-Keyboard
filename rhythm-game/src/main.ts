@@ -1,45 +1,47 @@
 import { getDspInfo, initDspLoopInterface } from "dsp/dsp-loop-interface.ts";
 import { el, im, ImCache, imdom } from "imcf";
 import { debugFlags } from "./debug-flags.ts";
-import { cleanupChartRepo, DataRepository, loadAllEffectRackPresets, loadChartMetadataList, newDataRepository } from "./state/data-repository.ts";
+import { cleanupChartRepo, DataRepository, loadAllEffectRackPresets, loadChartMetadataList, initDataRepository } from "./state/data-repository.ts";
 import { getCurrentChart, newSequencerState, syncPlayback } from "./state/sequencer-state.ts";
 import { NAME_OPERATION_COPY } from "./state/ui-state.ts";
 import { assert } from "./utils/assert.ts";
 import { BLOCK, imui } from "imcf/im-ui";
-import { Done, DONE, PARALLELISM, Then, trackTask } from "./utils/async-utils.ts";
+import { DONE_ALREADY, Done, DONE, DONE_LATER, Then, trackTask } from "./utils/async-utils.ts";
 import { GlobalContext, imApp, imDiagnosticInfo, newGlobalContext, openChartUpdateModal, setCurrentChartMeta, setLoadSaveModalOpen, setViewChartSelect, setViewEditChart, setViewPlayCurrentChart, setViewSoundLab } from "./views/app.ts";
 
 "use strict"
 
 let globalContext: GlobalContext | undefined;
 
+function onDspMessage() {
+    if (!globalContext) return;
+
+    const sequencer = globalContext.sequencer;
+    const dspInfo = getDspInfo();
+    syncPlayback(sequencer, dspInfo);
+}
+
 function initGlobalContext(cb: Then<void>): Done {
     cb = trackTask("Initializing state", cb);
 
     let dspInitialized = false;
-    initDspLoopInterface(() => {
-        if (!globalContext) return;
-
-        const sequencer = globalContext.sequencer;
-        const dspInfo = getDspInfo();
-        syncPlayback(sequencer, dspInfo);
-    }, () => {
+    initDspLoopInterface(onDspMessage, () => {
         dspInitialized = true;
         return onSubsystemsInitialized();
     });
 
     let repo: DataRepository | undefined;
-    newDataRepository(repoLoaded => { 
+    initDataRepository(repoLoaded => { 
         repo = repoLoaded;
         return onSubsystemsInitialized();
     });
 
-    return PARALLELISM;
+    return DONE_ALREADY;
 
     function onSubsystemsInitialized(): Done {
         // Our code only works after we've established a connection with our
         // IndexedDB instance, and the audio context has loaded.
-        if (!dspInitialized || !repo) return PARALLELISM;
+        if (!dspInitialized || !repo) return DONE_LATER;
 
         const newSequencer = newSequencerState();
         const ctx = newGlobalContext(repo, newSequencer);
