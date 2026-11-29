@@ -290,68 +290,50 @@ function getEstimatedDataUsage() {
 Not bad at all.
 I might just start the 4th rewrite of how we do promises...
 
+## To rewrite a 4th time or not?
+
+I've already refactored how my async stuff works like 4 times. 
+Is it really worth doing it again?
+Most of the 'damage' is localized to the data repository and IndexedDB.
+If I want the indexeddb package to be useable outside my project, do I really
+want it to depend on the custom async thing we're making here?
+Probably not. <-- actually if my async thing is so much better than promises and callbacks, then probably I *do* want to depend on it.
+Those two are probably the first places to try this stuff out,
+and then the rest should just naturally fall into place more or less.
+
+Fk it I'll give it a shot.
+It's looking very ... promising :D
+
+One of the cool refactors I've unlocked now:
 
 ```ts
-// class Loading<T> {
-//     value: null | { loaded: T } = null;
-//     error: Error | undefined = undefined;
-//     callbacks: LoadingCallback<T>[] = [];
-// }
-//
-// type LoadingCallback<T> = (value: T) => void;
-//
-// function onComplete<T>(l: Loading<T>, cb: LoadingCallback<T>) {
-//     if (l.value) {
-//         cb(l.value.loaded);
-//     } else {
-//         l.callbacks.push(cb);
-//     }
-// }
-//
-// export function newLoading<T>() {
-//     return new Loading<T>();
-// }
-//
-// export function fromPromise() {
-// }
-//
-// // We just implemented promise.all from scratch! lets go.
-// export function then<T extends unknown[]>(
-//     cb: (...items: T) => void,
-//     ...vals: { [K in keyof T]: T[K] | Loading<T[K]> }
-// ) {
-//     let processed = 0;
-//
-//     const onProcessed = () => {
-//         processed += 1;
-//         if (processed === vals.length) {
-//             const args = vals.map(v => {
-//                 if (v instanceof Loading) {
-//                     return v.value!.loaded;
-//                 } 
-//                 return v;
-//             }) as T;
-//             cb(...args);
-//         }
-//     }
-//
-//     for (const value of vals) {
-//         if (value instanceof Loading) {
-//             onComplete(value, () => onProcessed());
-//         } else {
-//             onProcessed();
-//         }
-//     }
-// }
+function loadingFromIdbRequest<T>(req: IDBRequest<T>, errorMessage = "IDB error"): Loading<Result<T>> {
+    const loading = newLoading<Result<T>>();
+    req.onsuccess = () => setLoadingValue(loading, { value: req.result });
+    req.onerror = (err) => {
+        logError(err);
+        setLoadingValue(loading, { error: errorMessage + ": " + err });
+    }
+    return loading;
+}
 ```
 
-Except, I won't.
-Rewrites like this are pretty time consuming, and I've actually spent a large part of
-    this project getting sidetracked on rabbit-holes like this.
-They are enjoyable, but it's important to recognise when they are actively getting in the way of
-    or taking momentem out of the project at large.
-This is one of the main reasons why I've started this dev-log thing. 
-It's mainly a way to get all these thoughts out of my head so that I can 
-    think about other stuff.
-Even if no-one ever reads this, it's already served it's purpose. 
+A lot of code is just disappearing without re-introducing tradeoffs really. 
+I like where this is going.
 
+```ts
+            if (tables.queue) {
+                for (const cb of tables.queue) {
+                    try {
+                        cb(val);
+                    } catch (err) {
+                        console.error(getAllMetadata, "fahhh ", err);
+                    }
+                }
+            }
+```
+
+ Aint no way I wrote this code bruh.
+
+Progress update: The indexed-db.ts file was at 682 LOC before the refactor, it is currently at 577 and decreasing. 
+Still going nicely ngl.

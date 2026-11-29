@@ -17,7 +17,7 @@ function onDspMessage() {
     if (!globalContext) return;
 
     const sequencer = globalContext.sequencer;
-    const dspInfo = getDspInfo();
+    const dspInfo   = getDspInfo();
     syncPlayback(sequencer, dspInfo);
 }
 

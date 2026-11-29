@@ -21,7 +21,7 @@
 
 import { filterInPlace } from "./array-utils";
 import { assert } from "./assert";
-import { DONE_ALREADY, DONE, Then, Done, Result, GetResult } from "./async-utils";
+import { Loading, Result, GetResult, fromPromise, then, loading, setLoadingValue, join, fromPromise, withDefault, loaded } from "./async-utils";
 
 export function bytesToMegabytes(bytes: number) {
     return bytes / 1024 / 1024;
@@ -31,12 +31,13 @@ export function bytesToMegabytes(bytes: number) {
 // For some use-cases on some browsers (chrome and not firefox, surprisingly), 
 // it will grow infinitely, and you won't realize till your storage takes up 15GB for the tab,
 // at which point the tab can no longer open, so you can't debug it even if you wanted to.
-function getEstimatedDataUsage(then: Then<number | undefined>): Done {
-    navigator.storage.estimate().then((val): Done => {
-        if (!val.usage) return then(undefined);
-        return then(bytesToMegabytes(val.usage));
-    });
-    return DONE_ALREADY;
+function getEstimatedDataUsage() {
+    const result = fromPromise(navigator.storage.estimate());
+    const resultOrDefault = withDefault(result, {});
+    return then(val => {
+        if (!val.usage) return;
+        return bytesToMegabytes(val.usage);
+    }, resultOrDefault);
 }
 
 export type SingleTableDefiniton<T> = {
@@ -66,9 +67,10 @@ export type MetadataPairTableDef<TData, TMetadata> = {
 
     toMetadata: (data: TData) => TMetadata;
 
-    // NOTE: This is some kind of pattern fr fr..........
-    loadedMetadata: number;
-    queue:          Then<TMetadata[]>[] | undefined;
+    // I used to enqueue all the metadata loads and run them sequentially for some reason.
+    // TODO: remove once we've confirmed we dont need to do this
+    // loadedMetadata: number;
+    // queue:          Loading<TMetadata[]>[] | undefined;
     allItemsAsync: TMetadata[];
 };
 
@@ -107,11 +109,13 @@ export function openConnection(
         // https://developer.mozilla.org/en-US/docs/Web/API/IDBDatabase/close_event
         onUnexpectedlyClosed: (ev: Event) => void,
     },
-    then: Then<Result<IDBDatabase>>,
-): Done {
+) {
+    const result = loading<Result<IDBDatabase>>();
+
     const openRequest = window.indexedDB.open(name, version);
 
-    getEstimatedDataUsage(mb => {
+    const mb = getEstimatedDataUsage();
+    then(mb => {
         if (mb !== undefined) {
             if (mb > 5 * 1024) {
                 logError("Your program is using over 5GB of storage. It won't be openable anymore if it starts using over 15 gb.");
@@ -121,8 +125,7 @@ export function openConnection(
         } else {
             log("couldn't estimate storage usage...");
         }
-        return DONE;
-    });
+    }, mb);
 
     openRequest.onupgradeneeded = () => {
         log("Upgrading IndexedDB", name, version)
@@ -179,16 +182,16 @@ export function openConnection(
         openRequest.result.onclose = (ev) => {
             methods.onUnexpectedlyClosed(ev);
         }
-        then({ value: idb });
+        setLoadingValue(result, { value: idb });
     };
     openRequest.onerror = (err) => {
-        then({ error: "" + err });
+        setLoadingValue(result, { error: "" + err });
     };
     openRequest.onblocked = (event) => {
         methods.onBlocked(event);
     };
 
-    return DONE_ALREADY;
+    return result;
 }
 
 export type TransactionData = { raw: IDBTransaction; };
@@ -253,37 +256,26 @@ export function keyIsNil(key: ValidKey): boolean {
     throw new Error("Invalid key: " + key);
 }
 
-export function getOne<T>(
-    tx: ReadTransaction,
-    table: SingleTableDefiniton<T>,
-    key: ValidKey,
-    then: Then<GetResult<T>>
-): Done {
-    try {
-        const store = tx.raw.objectStore(table.name);
-        const txGetRequest: IDBRequest<T> = store.get(key);
-        txGetRequest.onsuccess = () => then({ value: txGetRequest.result });
-        txGetRequest.onerror = (err) => {
-            logError(err);
-            then({ error: "" + err });
-        }
-    } catch (err) {
+function loadingFromIdbRequest<T>(req: IDBRequest<T>, errorMessage = "IDB error"): Loading<Result<T>> {
+    const loading = loading<Result<T>>();
+    req.onsuccess = () => setLoadingValue(loading, { value: req.result });
+    req.onerror = (err) => {
         logError(err);
-        then({ error: "" + err });
+        setLoadingValue(loading, { error: errorMessage + ": " + err });
     }
-
-    return DONE_ALREADY;
+    return loading;
 }
 
-export function getAll<T>(tx: ReadTransaction, table: SingleTableDefiniton<T>, cb: Then<T[]>): Done {
+export function getOne<T>(tx: ReadTransaction, table: SingleTableDefiniton<T>, key: ValidKey) {
+    const store = tx.raw.objectStore(table.name);
+    const txGetRequest = store.get(key);
+    return loadingFromIdbRequest<T>(txGetRequest);
+}
+
+export function getAll<T>(tx: ReadTransaction, table: SingleTableDefiniton<T>) {
     const store = tx.raw.objectStore(table.name);
     const txGetRequest: IDBRequest<T[]> = store.getAll();
-    txGetRequest.onsuccess = () => cb(txGetRequest.result);
-    txGetRequest.onerror   = (err) => {
-        logError(err);
-        cb([]);
-    }
-    return DONE;
+    return loadingFromIdbRequest(txGetRequest);
 }
 
 // TODO: use cursors for pagination and range scans
@@ -292,23 +284,10 @@ export function getAll<T>(tx: ReadTransaction, table: SingleTableDefiniton<T>, c
  * You can use this to either create something, if you're generating IDs yourself,
  * or to edit an existing thing. When you don't know the id of your thing, use {@link createOne} instead;
  */
-export function putOne<T>(
-    tx:    WriteTransaction,
-    table: SingleTableDefiniton<T>,
-    value: T,
-    cb: Then<boolean>
-): Done {
+export function putOne<T>(tx: WriteTransaction, table: SingleTableDefiniton<T>, value: T) {
     const store = tx.raw.objectStore(table.name);
     const txGetRequest: IDBRequest = store.put({ ...value });
-    txGetRequest.onsuccess = () => {
-        cb(true);
-    }
-    txGetRequest.onerror = (err) => {
-        logError(err);
-        cb(false);
-    }
-
-    return DONE;
+    return loadingFromIdbRequest(txGetRequest);
 }
 
 type WriteRequest<T> = {
@@ -325,93 +304,47 @@ export function writeRequest<T>(
 }
 
 /** See {@link putOne} */
-export function putMany(
-    tx: WriteTransaction,
-    writes: WriteRequest<any>[],
-    cb: Then<boolean>
-): Done {
-    for (const w of writes) {
-        putOne(tx, w.table, w.value, finished);
-    }
-
-    let count = writes.length
-    function finished() {
-        count--;
-        if (count === 0) cb(true);
-        return DONE_ALREADY;
-    }
-
-    return  DONE_ALREADY;
+export function putMany(tx: WriteTransaction, writes: WriteRequest<any>[]) {
+    const puts = writes.map(w => putOne(tx, w.table, w.value));
+    return join(puts);
 }
 
 /**
  * Deletes the value from the table, and resets it's id to the zero value.
  */
-export function deleteOne(
-    tx:    WriteTransaction,
-    table: SingleTableDefiniton<any>,
-    id:    ValidKey,
-    then: Then<void>,
-): Done {
+export function deleteOne(tx: WriteTransaction, table: SingleTableDefiniton<any>, id: ValidKey) {
     const store = tx.raw.objectStore(table.name);
     const txGetRequest: IDBRequest = store.delete(IDBKeyRange.only(id));
-    txGetRequest.onsuccess = () => then();
-    txGetRequest.onerror = (err) => {
-        logError(err);
-        then(undefined);
-    }
-    return DONE;
+    return loadingFromIdbRequest(txGetRequest);
 }
 
-export function deleteMany(
-    tx: WriteTransaction,
-    deletions: {
-        table: SingleTableDefiniton<any>,
-        id: ValidKey,
-    }[],
-    cb: Then<void>,
-): Done {
-    for (const d of deletions) {
-        deleteOne(tx, d.table, d.id, finished);
-    }
-
-    let count = deletions.length
-    function finished() {
-        count--;
-        if (count === 0) cb();
-        return DONE_ALREADY;
-    }
-
-    return DONE_ALREADY;
+type DeleteRequest = { table: SingleTableDefiniton<any>, id: ValidKey };
+export function deleteMany(tx: WriteTransaction, deletions: DeleteRequest[]) {
+    const deletes = deletions.map(req => deleteOne(tx, req.table, req.id))
+    return join(deletes);
 }
 
 /**
  * Creates a _new_ value in the table (regardless of if the id is present or not),
  * and then assigns this new id to value[table.keyPath].
  */
-export function createOne<T>(
-    tx: WriteTransaction,
-    table: SingleTableDefiniton<T>,
-    value: T,
-    cb: Then<Result<ValidKey>>
-): Done {
+export function createOne<T>(tx: WriteTransaction, table: SingleTableDefiniton<T>, value: T) {
     const store = tx.raw.objectStore(table.name);
 
     const payload: T = { ...value };
     delete payload[table.keyPath];
 
     const txGetRequest: IDBRequest = store.add(payload);
-    txGetRequest.onsuccess = () => {
+    const completed = loadingFromIdbRequest(txGetRequest);
+    return then(completed => {
+        if ("error" in completed) return completed;
+
+        // TODO: check if completed.value === txGetRequest.result
         const generatedId = txGetRequest.result;
         value[table.keyPath] = generatedId;
-        cb({ value: generatedId });
-    };
-    txGetRequest.onerror = (err) => {
-        logError(err);
-        cb({ error: "" + err });
-    }
 
-    return DONE_ALREADY;
+        return completed;
+    }, completed);
 }
 
 /**
@@ -434,59 +367,43 @@ export function newMetadataPairTableDef<TData, TMetadata>(
         data:           dataTable,
         metadata:       metadataTable,
         toMetadata:     getMetadata,
-        loadedMetadata: 0,
-        queue: undefined,
         allItemsAsync:  [],
     };
 }
 
 // No getAllData function, to discourage such thing
-export function getAllMetadata<TData, TMetadata>(
-    tx: ReadTransaction,
-    tables: MetadataPairTableDef<TData, TMetadata>,
-    cb: Then<TMetadata[]>
-): Done {
-    if (tables.loadedMetadata === 0) {
-        tables.loadedMetadata = 1;
-        getAll(tx, tables.metadata, val => {
-            tables.loadedMetadata = 2;
-            tables.allItemsAsync = val;
-            cb(val);
-            if (tables.queue) {
-                for (const cb of tables.queue) {
-                    try {
-                        cb(val);
-                    } catch (err) {
-                        console.error(getAllMetadata, "fahhh ", err);
-                    }
-                }
-            }
-            return DONE;
-        });
-    } else if (tables.loadedMetadata === 1) {
-        if (!tables.queue) {
-            tables.queue = [];
-        }
-        tables.queue.push(cb);
-    } else {
-        cb(tables.allItemsAsync);
+export function getAllMetadata<TData, TMetadata>(tx: ReadTransaction, tables: MetadataPairTableDef<TData, TMetadata>) {
+    if (tables.allItemsAsync) {
+        return loaded(tables.allItemsAsync);
     }
 
-    return DONE;
+    const valOrError = getAll(tx, tables.metadata);
+    const val = withDefault(valOrError, []);
+    return then(val => {
+        tables.allItemsAsync = val;
+        return val;
+    }, val)
 }
 
-export function getData<TData, TMedatada>(
+export function getData<TData, TMetadata>(
     tx: ReadTransaction,
-    tables: MetadataPairTableDef<TData, TMedatada>,
-    id: ValidKey,
-    cb: Then<TData | undefined>,
-): Done {
-    return getOne(tx, tables.data, id, data => {
-        if ("error" in data) {
-            return cb(undefined);
-        }
-        return cb(data.value);
-    });
+    tables: MetadataPairTableDef<TData, TMetadata>,
+    id: ValidKey
+): Loading<Result<{ data: TData; metadata: TMetadata }>> {
+    const metadata = getAllMetadata(tx, tables);
+    const data     = getOne(tx, tables.data, id)
+    return then((data, metadata) => {
+        if ("error" in data) return { error: data.error };
+
+        const mIdx = metadata.findIndex(meta => {
+            return (meta[tables.metadata.keyPath] as ValidKey) === data.value[tables.data.keyPath]
+        })
+        assert(mIdx !== -1)
+
+        return { 
+            value: { data: data.value, metadata: metadata[mIdx] } 
+        };
+    }, data, metadata)
 }
 
 /**
@@ -496,59 +413,37 @@ export function updateData<TData, TMetadata>(
     tx:      WriteTransaction,
     tables:  MetadataPairTableDef<TData, TMetadata>,
     newData: TData,
-    cb:      Then<Result<{ data: TData, metadata: TMetadata }>>,
-): Done {
-    const id  = newData[tables.data.keyPath] as ValidKey;
-    const idx = tables.allItemsAsync.findIndex(m => m[tables.metadata.keyPath] === id);
+) {
+    const id     = newData[tables.data.keyPath] as ValidKey;
+    const target = tables.allItemsAsync.find(m => m[tables.metadata.keyPath] === id);
 
-    if (idx === -1) {
+    if (!target) {
         const message = "Metadata was not present in loaded metadata list. Only metadata we have first loaded can be updated.";
         logError(message);
-        return cb({ error: message });
+        return loaded({ error: message });
     }
 
-    const target      = tables.allItemsAsync[idx];
     const newMetadata = tables.toMetadata(newData);
 
-    // Update metadata optimistically
+    // Update metadata optimistically (data* guy will not like this one bit, iykyk)
     assignToObject(target, newMetadata);
+    const existingData = getOne(tx, tables.data, id);
+    const existingMetadata = getOne(tx, tables.metadata, id);
 
-    let existingData: GetResult<TData>;
-    let existingMetadata: GetResult<TMetadata>;
-    getOne(tx, tables.data, id, val => {
-        existingData = val;
-        return onGet();
-    });
-    getOne(tx, tables.metadata, id, val => {
-        existingMetadata = val;
-        return onGet();
-    });
-
-    return DONE_ALREADY;
-
-    function onGet() {
-        if (existingData && existingMetadata) {
-            if (!existingData.value || !existingMetadata.value) {
+    return then((existingData, existingMetadata) => {
+            if (!("value" in existingData && "value" in existingMetadata)) {
                 const message = "Metadata or data with this ID doesn't already exist";
                 logError(message);
-                return cb({ error: message });
+                return { error: message };
             }
 
-            putOne(tx, tables.data, newData, onPut);
-            putOne(tx, tables.metadata, newMetadata, onPut);
+            const putData = putOne(tx, tables.data, newData);
+            const putMeta = putOne(tx, tables.metadata, newMetadata);
 
-            let count = 0;
-            function onPut(): Done {
-                count++;
-                if (count === 2) {
-                    return cb({ value: { data: newData, metadata: newMetadata } });
-                }
-                return DONE_ALREADY;
-            }
-        }
-
-        return DONE_ALREADY;
-    }
+            return then((_, __) => {
+                return { data: newData, metadata: newMetadata };
+            }, putData, putMeta)
+    }, existingData, existingMetadata)
 }
 
 /**
