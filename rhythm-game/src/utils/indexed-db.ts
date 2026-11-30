@@ -21,7 +21,7 @@
 
 import { filterInPlace } from "./array-utils";
 import { assert } from "./assert";
-import { Loading, Result, GetResult, fromPromise, then, loading, setLoadingValue, join, fromPromise, withDefault, loaded } from "./async-utils";
+import { Loading, Result, then, loadingValue, setLoadingValue, join, fromPromise, withDefault, loadedValue } from "./async-utils";
 
 export function bytesToMegabytes(bytes: number) {
     return bytes / 1024 / 1024;
@@ -110,7 +110,7 @@ export function openConnection(
         onUnexpectedlyClosed: (ev: Event) => void,
     },
 ) {
-    const result = loading<Result<IDBDatabase>>();
+    const result = loadingValue<Result<IDBDatabase>>();
 
     const openRequest = window.indexedDB.open(name, version);
 
@@ -257,7 +257,7 @@ export function keyIsNil(key: ValidKey): boolean {
 }
 
 function loadingFromIdbRequest<T>(req: IDBRequest<T>, errorMessage = "IDB error"): Loading<Result<T>> {
-    const loading = loading<Result<T>>();
+    const loading = loadingValue<Result<T>>();
     req.onsuccess = () => setLoadingValue(loading, { value: req.result });
     req.onerror = (err) => {
         logError(err);
@@ -328,7 +328,7 @@ export function deleteMany(tx: WriteTransaction, deletions: DeleteRequest[]) {
  * Creates a _new_ value in the table (regardless of if the id is present or not),
  * and then assigns this new id to value[table.keyPath].
  */
-export function createOne<T>(tx: WriteTransaction, table: SingleTableDefiniton<T>, value: T) {
+export function createOne<T>(tx: WriteTransaction, table: SingleTableDefiniton<T>, value: T): Loading<Result<ValidKey>> {
     const store = tx.raw.objectStore(table.name);
 
     const payload: T = { ...value };
@@ -337,13 +337,13 @@ export function createOne<T>(tx: WriteTransaction, table: SingleTableDefiniton<T
     const txGetRequest: IDBRequest = store.add(payload);
     const completed = loadingFromIdbRequest(txGetRequest);
     return then(completed => {
-        if ("error" in completed) return completed;
+        if ("error" in completed) return { error: completed.error };
 
         // TODO: check if completed.value === txGetRequest.result
         const generatedId = txGetRequest.result;
         value[table.keyPath] = generatedId;
 
-        return completed;
+        return { value: generatedId as ValidKey };
     }, completed);
 }
 
@@ -374,7 +374,7 @@ export function newMetadataPairTableDef<TData, TMetadata>(
 // No getAllData function, to discourage such thing
 export function getAllMetadata<TData, TMetadata>(tx: ReadTransaction, tables: MetadataPairTableDef<TData, TMetadata>) {
     if (tables.allItemsAsync) {
-        return loaded(tables.allItemsAsync);
+        return loadedValue(tables.allItemsAsync);
     }
 
     const valOrError = getAll(tx, tables.metadata);
@@ -413,14 +413,14 @@ export function updateData<TData, TMetadata>(
     tx:      WriteTransaction,
     tables:  MetadataPairTableDef<TData, TMetadata>,
     newData: TData,
-) {
+): Loading<Result<{ data: TData, metadata: TMetadata }>> {
     const id     = newData[tables.data.keyPath] as ValidKey;
     const target = tables.allItemsAsync.find(m => m[tables.metadata.keyPath] === id);
 
     if (!target) {
         const message = "Metadata was not present in loaded metadata list. Only metadata we have first loaded can be updated.";
         logError(message);
-        return loaded({ error: message });
+        return loadedValue<Result<{ data: TData, metadata: TMetadata }>>({ error: message });
     }
 
     const newMetadata = tables.toMetadata(newData);
@@ -431,18 +431,18 @@ export function updateData<TData, TMetadata>(
     const existingMetadata = getOne(tx, tables.metadata, id);
 
     return then((existingData, existingMetadata) => {
-            if (!("value" in existingData && "value" in existingMetadata)) {
-                const message = "Metadata or data with this ID doesn't already exist";
-                logError(message);
-                return { error: message };
-            }
+        if (!("value" in existingData && "value" in existingMetadata)) {
+            const message = "Metadata or data with this ID doesn't already exist";
+            logError(message);
+            return { error: message };
+        }
 
-            const putData = putOne(tx, tables.data, newData);
-            const putMeta = putOne(tx, tables.metadata, newMetadata);
+        const putData = putOne(tx, tables.data, newData);
+        const putMeta = putOne(tx, tables.metadata, newMetadata);
 
-            return then((_, __) => {
-                return { data: newData, metadata: newMetadata };
-            }, putData, putMeta)
+        return then((_, __) => {
+            return { value: { data: newData, metadata: newMetadata } };
+        }, putData, putMeta)
     }, existingData, existingMetadata)
 }
 
@@ -457,39 +457,36 @@ export function updateData<TData, TMetadata>(
  * If the id is nil, creates a new data/metadata pair.
  * Else, updates the existing data/metadata pair.
  */
-export function saveData<TData, TMetadata>(
-    tx:      WriteTransaction,
-    tables:  MetadataPairTableDef<TData, TMetadata>,
-    newData: TData,
-    cb: Then<Result<{ data: TData, metadata: TMetadata }>>,
-): Done {
+export function saveData<TData, TMetadata>(tx: WriteTransaction, tables: MetadataPairTableDef<TData, TMetadata>, newData: TData): Loading<boolean> {
     const id  = newData[tables.data.keyPath] as ValidKey;
 
+    let task;
     if (keyIsNil(id)) {
-        return createData(tx, tables, newData, cb);
+        task = createData(tx, tables, newData);
+    } else {
+        task = updateData(tx, tables, newData);
     }
 
-    return updateData(tx, tables, newData, cb);
+    return then(_ => true, task);
 }
 
 export function createData<TData, TMetadata>(
     tx: WriteTransaction,
     tables: MetadataPairTableDef<TData, TMetadata>,
-    newData: TData,
-    cb: Then<Result<{ data: TData, metadata: TMetadata }>>,
-): Done {
+    newData: TData
+): Loading<Result<{ data: TData, metadata: TMetadata }>> {
     const metadata = tables.toMetadata(newData);
 
-    return createOne(tx, tables.metadata, metadata, (idResult) => {
-        if ("error" in idResult) {
-            return cb({ error: idResult.error });
-        }
+    const idResult = createOne(tx, tables.metadata, metadata);
+    return then(idResult => {
+        if ("error" in idResult) return { error: idResult.error };
 
         // Link the data the user passed in to the metadata by mutating it directly
         // @ts-expect-error I hardley knower
         newData[tables.data.keyPath] = idResult.value;
 
-        putOne(tx, tables.data, newData, () => {
+        const put = putOne(tx, tables.data, newData)
+        return then(_ => {
             // Since we know what happens to the list when we create an item in the database, we can 
             // simply do the same on our side as well, rather than reloading all entries from the database.
             const idx = tables
@@ -497,51 +494,35 @@ export function createData<TData, TMetadata>(
                 .findIndex(val => val[tables.metadata.keyPath] === metadata[tables.metadata.keyPath]);
 
             if (idx !== -1) {
-                return cb({ error: "Something else already created this data while we were creating it !!!"});
+                return { error: "Something else already created this data while we were creating it !!!"};
             }
 
             tables.allItemsAsync.push(metadata);
-            return cb({ value: { data: newData, metadata: metadata } });
-        });
-
-        return DONE;
-    })
+            return { value: { data: newData, metadata: metadata } };
+        }, put);
+    }, idResult);
 }
 
-export function putData<TData, TMetadata>(
-    tx: WriteTransaction,
-    tables: MetadataPairTableDef<TData, TMetadata>,
-    newData: TData,
-    cb: Then<boolean>,
-    id: ValidKey,
-): Done {
+export function putData<TData, TMetadata>(tx: WriteTransaction, tables: MetadataPairTableDef<TData, TMetadata>, newData: TData, id: ValidKey) {
     assert(typeof newData[tables.data.keyPath] === typeof id);
 
     // @ts-expect-error it is not smart enough to notice the assert above
     newData[tables.data.keyPath] = id;
     const newMetadata = tables.toMetadata(newData);
 
-    putOne(tx, tables.metadata, newMetadata, () => {
+    const putMetadata = putOne(tx, tables.metadata, newMetadata);
+    const putData     = putOne(tx, tables.data, newData);
+
+    const finalizeMetadata = then(_ => {
         const idx = tables.allItemsAsync.findIndex(m => m[tables.metadata.keyPath] === id);
         if (idx === -1) {
             tables.allItemsAsync.push(newMetadata);
         } else {
             assignToObject(tables.allItemsAsync[idx], newMetadata);
         }
+    }, putMetadata)
 
-        return onWritten();
-    });
-
-    putOne(tx, tables.data, newData, onWritten);
-
-    let count = 0;
-    function onWritten(): Done {
-        count++;
-        if (count === 2) return cb(true);
-        return DONE_ALREADY;
-    }
-
-    return DONE_ALREADY;
+    return join([finalizeMetadata, putData]);
 }
 
 // Allows object references to be stable
@@ -551,27 +532,13 @@ function assignToObject<T>(dst: T, src: T) {
     }
 }
 
-export function deleteData<TData, TMetadata>(
-    tx:     WriteTransaction,
-    tables: MetadataPairTableDef<TData, TMetadata>,
-    id:     ValidKey,
-    cb:     Then<void>
-): Done {
-    deleteOne(tx, tables.metadata, id,  () => {
+export function deleteData<TData, TMetadata>(tx: WriteTransaction, tables: MetadataPairTableDef<TData, TMetadata>, id: ValidKey) {
+    const deleteMetadata = deleteOne(tx, tables.metadata, id);
+    const deleteData     = deleteOne(tx, tables.data, id);
+
+    const finalizeMetadata = then(_ => {
         filterInPlace(tables.allItemsAsync, m => m[tables.metadata.keyPath] !== id);
-        return onDeleted();
-    });
+    }, deleteMetadata)
 
-    deleteOne(tx, tables.data, id,  onDeleted);
-
-    let completed = 0;
-    function onDeleted(): Done {
-        completed++;
-        if (completed === 2) return cb();
-        return DONE_ALREADY;
-    }
-
-    return DONE_ALREADY;
+    return join([deleteData, finalizeMetadata]);
 }
-
-

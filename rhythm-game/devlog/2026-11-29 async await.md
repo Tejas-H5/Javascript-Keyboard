@@ -322,18 +322,92 @@ A lot of code is just disappearing without re-introducing tradeoffs really.
 I like where this is going.
 
 ```ts
-            if (tables.queue) {
-                for (const cb of tables.queue) {
-                    try {
-                        cb(val);
-                    } catch (err) {
-                        console.error(getAllMetadata, "fahhh ", err);
-                    }
-                }
+    if (tables.queue) {
+        for (const cb of tables.queue) {
+            try {
+                cb(val);
+            } catch (err) {
+                console.error(getAllMetadata, "fahhh ", err);
             }
+        }
+    }
 ```
 
  Aint no way I wrote this code bruh.
 
 Progress update: The indexed-db.ts file was at 682 LOC before the refactor, it is currently at 577 and decreasing. 
 Still going nicely ngl.
+
+Next day: Indexeddb is now completed at 533 lines. Not bad.
+
+Before:
+```ts
+export function deleteData<TData, TMetadata>(
+    tx:     WriteTransaction,
+    tables: MetadataPairTableDef<TData, TMetadata>,
+    id:     ValidKey,
+    cb:     Then<void>
+): Done {
+    deleteOne(tx, tables.metadata, id,  () => {
+        filterInPlace(tables.allItemsAsync, m => m[tables.metadata.keyPath] !== id);
+        return onDeleted();
+    });
+
+    deleteOne(tx, tables.data, id,  onDeleted);
+
+    let completed = 0;
+    function onDeleted(): Done {
+        completed++;
+        if (completed === 2) return cb();
+        return DONE_ALREADY;
+    }
+
+    return DONE_ALREADY;
+}
+
+```
+
+After:
+
+```ts
+export function deleteData<TData, TMetadata>(tx: WriteTransaction, tables: MetadataPairTableDef<TData, TMetadata>, id: ValidKey) {
+    const deleteMetadata = deleteOne(tx, tables.metadata, id);
+    const deleteData     = deleteOne(tx, tables.data, id);
+
+    const finalizeMetadata = then(_ => {
+        filterInPlace(tables.allItemsAsync, m => m[tables.metadata.keyPath] !== id);
+    }, deleteMetadata)
+
+    return join([deleteData, finalizeMetadata]);
+}
+```
+
+Async await version:
+
+
+```ts
+export function deleteData<TData, TMetadata>(tx: WriteTransaction, tables: MetadataPairTableDef<TData, TMetadata>, id: ValidKey) {
+    const deleteMetadata = await deleteOne(tx, tables.metadata, id);
+    const deleteData     = await deleteOne(tx, tables.data, id);
+    filterInPlace(tables.allItemsAsync, m => m[tables.metadata.keyPath] !== id)
+}
+```
+
+Oh wait but now it isnt parallen anymore, lets try that again:
+
+```ts
+export function deleteData<TData, TMetadata>(tx: WriteTransaction, tables: MetadataPairTableDef<TData, TMetadata>, id: ValidKey) {
+    const deleteMetadata = deleteOne(tx, tables.metadata, id);
+        .then(() => filterInPlace(tables.allItemsAsync, m => m[tables.metadata.keyPath] !== id));
+    const deleteData     = deleteOne(tx, tables.data, id);
+
+    return Promise.all([deleteMetadata, deleteData]);
+}
+```
+
+And our version actually looks nicer, ngl.
+There are also some subtle things that we can do that promises cannot do - i.e
+we can execute continuations within the same event tick, whereas promises always resolve in the next tick.
+This may or may not be important in some usecases.
+It occurs to me that since our promises are completely custom, we could implement otel in them...
+I would never do this though - it is far to Software Engineering (TM).

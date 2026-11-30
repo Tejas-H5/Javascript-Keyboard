@@ -1,6 +1,6 @@
 import { getAllBundledCharts, getAllBundledChartsMetadata } from "assets/bundled-charts.ts";
 import { assert } from "utils/assert.ts";
-import { CANCELLED, DONE, Done, DONE_ALREADY, DONE_LATER, Result, Then, trackTask } from "utils/async-utils.ts";
+import { join, loadedValue, Loading, Result, then, trackTask } from "utils/async-utils.ts";
 import * as idb from "utils/indexed-db.ts";
 import { utf16ByteLength } from "utils/utf8.ts";
 import { EffectRackPreset, EffectRackPresetMetadata, effectRackPresetToMetadata, KeyboardConfig } from "./keyboard-config.ts";
@@ -61,19 +61,17 @@ export type DataRepository = {
     };
 };
 
-export function initDataRepository(cb: Then<DataRepository>): Done {
-    cb = trackTask("Loading data repository", cb);
-
-    return idb.openConnection("KeyboardRhythmGameIDB", tablesVersion, tables, {
+export function initDataRepository() {
+    const db = idb.openConnection("KeyboardRhythmGameIDB", tablesVersion, tables, {
         onBlocked(event: IDBVersionChangeEvent) {
             console.error("IDB blocked!", { event });
         },
         onUnexpectedlyClosed() {
             console.error("IDB unexpectedly closed!");
         }
-    }, onConnected);
+    });
 
-    function onConnected(db: Result<IDBDatabase>): Done {
+    return then(db => {
         if ("error" in db) {
             // The program simply cannot start without the database. 
             // I suppose we could run in 'new game' mode without any save data, but I'd rather not).
@@ -94,15 +92,15 @@ export function initDataRepository(cb: Then<DataRepository>): Done {
                 groups: new Map(),
                 loading: false,
             },
-            keyboardConfigPresets:  {
+            keyboardConfigPresets: {
                 groups: new Map(),
             }
         };
 
         updateAvailableMetadata(repo, []);
 
-        return cb(repo);
-    }
+        return repo;
+    }, db);
 }
 
 function repositoryReadTx(repo: DataRepository, tables: idb.AnyTableDef[]) {
@@ -118,9 +116,9 @@ function repositoryWriteTx(repo: DataRepository, tables: idb.AnyTableDef[]) {
 /////////////////////////////////////
 // Charts
 
-export function loadChartMetadataList(repo: DataRepository, cb: Then<SequencerChartMetadata[]>): Done {
+export function loadChartMetadataList(repo: DataRepository) {
     const tx = repositoryReadTx(repo, [tables.chart]);
-    return loadChartMetadataListTx(repo, tx, cb);
+    return loadChartMetadataListTx(repo, tx);
 }
 
 /**
@@ -128,17 +126,15 @@ export function loadChartMetadataList(repo: DataRepository, cb: Then<SequencerCh
  * From then onwards, all mutations get optimistically forked into a cache and the database, 
  * so subsequent calls should be relatively instant.
  */
-export function loadChartMetadataListTx(repo: DataRepository, tx: idb.ReadTransaction, cb: Then<SequencerChartMetadata[]>): Done {
+export function loadChartMetadataListTx(repo: DataRepository, tx: idb.ReadTransaction): Loading<SequencerChartMetadata[]> {
     repo.charts.loading = true;
+    const charts = idb.getAllMetadata(tx, tables.chart);
 
-    return idb.getAllMetadata(tx, tables.chart, (charts) => {
-        if (!charts) return DONE;
-
+    return then(charts => {
         repo.charts.loading = false;
         updateAvailableMetadata(repo, charts);
-
-        return cb(repo.charts.allChartMetadata);
-    });
+        return charts;
+    }, charts);
 }
 
 function updateAvailableMetadata(repo: DataRepository, metadata: SequencerChartMetadata[]) {
@@ -153,23 +149,24 @@ function updateAvailableMetadata(repo: DataRepository, metadata: SequencerChartM
     });
 }
 
-export function cleanupChartRepo(repo: DataRepository, cb: Then<void>): Done {
+export function cleanupChartRepo(repo: DataRepository) {
     let cleanedUp: any[] = [];
 
     const tx = repositoryWriteTx(repo, [tables.chart]);
 
-    return idb.getAll(tx, tables.chart.metadata, (metadatas) => {
-        if (!metadatas) return cb();
-
-        for (const chart of metadatas) {
-            idb.getOne(tx, tables.chart.data, chart.id, (data) => {
+    const metadatas = loadChartMetadataListTx(repo, tx)
+    return then(metadatas => {
+        const tasks = metadatas.map(chart => {
+            const data = idb.getOne(tx, tables.chart.data, chart.id);
+            return then(data => {
                 if ("error" in data) {
-                    return onProcessedChart();
-                }
+                    console.error("Error with db cleanup: ", data.error);
+                    return;
+                };
 
                 if (isBundledChartId(chart.id) || !data.value) {
                     cleanedUp.push(chart);
-                    return idb.deleteOne(tx, tables.chart.metadata, chart.id, onProcessedChart);
+                    return idb.deleteOne(tx, tables.chart.metadata, chart.id);
                 } 
 
                 let modified = false;
@@ -181,33 +178,17 @@ export function cleanupChartRepo(repo: DataRepository, cb: Then<void>): Done {
 
                 if (modified) {
                     cleanedUp.push(chart);
-                    return idb.putOne(tx, tables.chart.data, data.value, () => onProcessedChart());
+                    return idb.putOne(tx, tables.chart.data, data.value);
                 }
-
-                return onProcessedChart();
-            })
-        }
-
-        let count = metadatas.length;
-        function onProcessedChart(): Done {
-            count--;
-            if (count === 0) {
-                return cb()
-            }
-            return DONE_LATER;
-        }
-
-        return DONE_LATER;
-    });
+            }, data);
+        });
+        return join(tasks);
+    }, metadatas);
 }
 
 export type SequencerChartMetadata = Pick<SequencerChart, "id" | "name">;
 
-export function loadChart(
-    repo: DataRepository,
-    id: number,
-    cb: Then<SequencerChart | undefined>,
-): Done {
+export function loadChart(repo: DataRepository, id: number) {
     if (isBundledChartId(id)) {
         // Bundled charts will load substantially faster, since they ship with the game
         const bundled = getAllBundledCharts();
@@ -218,39 +199,37 @@ export function loadChart(
             console.log(err);
         }
 
-        return cb(chart);
+        return loadedValue(undefined);
     }
 
     // TODO: cache this codepath
 
     const tx = repositoryReadTx(repo, [tables.chart]);
 
-    return idb.getData(tx, tables.chart, id, (compressedChart) => {
-        if (!compressedChart) return cb(undefined);
+    const compressedChart = idb.getData(tx, tables.chart, id);
+    return then((compressedChart) => {
+        if ("error" in compressedChart) return undefined;
 
-        // TODO: saved/unsaved status system to avoid needless saves/loads.
-        // or remove if we think its useless.
-        const chart = uncompressChart(compressedChart, CHART_STATUS_UNSAVED);
-        return cb(chart);
-    });
+        const chart = uncompressChart(compressedChart.value.data, CHART_STATUS_UNSAVED);
+        return chart;
+    }, compressedChart);
 }
 
-export function saveChart(repo: DataRepository, chart: SequencerChart, cb: Then<Result<boolean>>): Done {
-    cb = trackTask("saveChart", cb);
-
+export function saveChart(repo: DataRepository, chart: SequencerChart) {
     if (isBundledChartId(chart.id)) {
-        return cb({ error: "Can't save a bundled chart. Copy it first" });
+        return loadedValue({ error: "Can't save a bundled chart. Copy it first" });
     }
 
     if (chart._savedStatus === CHART_STATUS_READONLY) {
-        return cb({ error: "Can't save a readonly chart. Copy it first" });
+        return loadedValue({ error: "Can't save a readonly chart. Copy it first" });
     }
 
     const tx = repositoryWriteTx(repo, [tables.chart]);
 
     const compressedChart = compressChart(chart);
-    return idb.saveData(tx, tables.chart, compressedChart, (result) => {
-        if ("error" in result) return cb({ error: result.error });
+    const saveTask = idb.saveData(tx, tables.chart, compressedChart);
+    const task = then(result => {
+        if ("error" in result) { error: result.error };
 
         if (chart._savedStatus === CHART_STATUS_UNSAVED) {
             chart._savedStatus = CHART_STATUS_SAVED;
@@ -258,8 +237,10 @@ export function saveChart(repo: DataRepository, chart: SequencerChart, cb: Then<
 
         updateAvailableMetadata(repo, tables.chart.allItemsAsync);
 
-        return cb({ value: true });
-    });
+        return { value: true };
+    }, saveTask);
+
+    trackTask("saveChart", task)
 }
 
 // Creates a chart, returns it's id

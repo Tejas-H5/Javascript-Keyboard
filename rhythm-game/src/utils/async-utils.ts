@@ -9,17 +9,6 @@
 
 import { assert } from "./assert";
 
-// Don't forget to continue your continuations
-export type Done = number & { readonly __ThenResult: unique symbol };
-export type Then<T> = (value: T) => Done;
-// Callbacks should return this to explicitly indicate that no further continuations need to be called.
-export const DONE = undefined as unknown as Done;
-// Use These in places where it looks like we should have called a continuation, but we didn't on purpose:
-export const CANCELLED = DONE;
-export const DONE_ALREADY = DONE;
-export const DONE_LATER = DONE;
-
-
 // RUST mentioned?!?
 export type Result<T, E=string> = | { value: T; } | { error: E  };
 
@@ -29,7 +18,6 @@ export type GetResult<T, E=string> = {
     value?: T | undefined;
     error?: E;
 }
-
 
 // TODO: rename to callback-utils
 export type RunningTasks = {
@@ -49,7 +37,7 @@ export function getTasks(): RunningTasks {
     return globalTaskTracker;
 }
 
-export function trackTask<T>(name: string, then: Then<T>, tracker = globalTaskTracker): Then<T> {
+export function trackTask<T>(name: string, loading: Loading<T>, tracker = globalTaskTracker) {
     const task: Task = {
         name: name,
         t0:   performance.now(),
@@ -63,7 +51,7 @@ export function trackTask<T>(name: string, then: Then<T>, tracker = globalTaskTr
         console.warn("This task is taking a while: ", name);
     }, 3000);
 
-    return (val: T) => {
+    return then(val => {
         if (!invoked) {
             invoked = true;
             clearTimeout(timeout);
@@ -76,9 +64,10 @@ export function trackTask<T>(name: string, then: Then<T>, tracker = globalTaskTr
             console.error("Continuations shouldn't be invoked multiple times");
         }
 
-        return then(val);
-    }
+        return val;
+    }, loading)
 }
+
 
 /**
  * An object representing something that will load in later.
@@ -102,12 +91,12 @@ function onLoaded<T>(l: Loading<T>, cb: LoadingCallback<T>) {
     }
 }
 
-export function loading<T>() {
+export function loadingValue<T>() {
     return new Loading<T>();
 }
 
-export function loaded<T>(val: T) {
-    const result = loading<T>();
+export function loadedValue<T>(val: T): Loading<T> {
+    const result = loadingValue<T>();
     setLoadingValue(result, val);
     return result;
 }
@@ -129,59 +118,66 @@ export function setLoadingValue<T>(loading: Loading<T>, val: T) {
 }
 
 export function fromPromise<T>(promise: Promise<T>): Loading<Result<T>> {
-    const result = loading<Result<T>>();
+    const result = loadingValue<Result<T>>();
     promise
         .then(value => setLoadingValue(result, { value }))
         .catch(error => setLoadingValue(result, { error }));
     return result;
 }
 
-export function withDefault<T>(l: Loading<Result<T>>, defaultValue: T): Loading<T> {
-    return then(result => {
+export function withDefault<T>(l: Loading<Result<T>>, defaultValue: T): Loading<Loaded<T>> {
+    return then((result): T => {
         if ("error" in result) return defaultValue;
         return result.value;
     }, l);
 }
 
+// I copied Awaited<T>. Our type can be slightly simpler since Loading<T> is simpler than Promise<T>
+type Loaded<T> = T extends null | undefined ? T :
+    T extends Loading<infer F> ? 
+        Loaded<F> : T;
+
+function unwrapLoading<T>(val: Loading<T> | T, cb: (val: Loaded<T>) => void) {
+    const process = (val: Loading<T> | T) => {
+        if (val instanceof Loading) {
+            onLoaded(val, loaded => process(loaded));
+        } else {
+            cb(val as Loaded<T>);
+        }
+    }
+    process(val);
+}
+
+
 // We just implemented promise.all from scratch! lets go.
-export function then<T extends unknown[], V>(
-    cb: (...items: T) => V,
+export function then<T extends unknown[], CB extends (...items: T) => unknown, V extends ReturnType<CB>>(
+    cb: CB,
     ...vals: { [K in keyof T]: T[K] | Loading<T[K]> }
-): Loading<V> {
-    const result = loading<V>();
+): Loading<Loaded<V>> {
+    const result = loadingValue<Loaded<V>>();
 
     let processed = 0;
+    const args: unknown[] = vals.map(() => undefined);
+
+    for (let i = 0; i < vals.length; i++) {
+        unwrapLoading(vals[i],  (loaded) => {
+            args[i] = loaded; 
+            onProcessed();
+        })
+    }
 
     const onProcessed = () => {
         processed += 1;
-        if (processed === vals.length) {
-            const args = vals.map(v => {
-                if (v instanceof Loading) {
-                    return v.value!.loaded;
-                } 
-                return v;
-            }) as T;
-            const value = cb(...args);
-            setLoadingValue(result, value);
-        }
-    }
-
-    for (const value of vals) {
-        if (value instanceof Loading) {
-            onLoaded(value, () => onProcessed());
-        } else {
-            try {
-                onProcessed();
-            } catch(e) {
-                console.error(e);
-            }
+        if (processed !== vals.length) {
+            const value = cb(...args as T) as V;
+            unwrapLoading(value, loaded => setLoadingValue(result, loaded));
         }
     }
 
     return result;
 }
 
-export function join<T extends unknown[]>(loadings: { [K in keyof T]: Loading<T[K]> }): Loading<T> {
+export function join<T extends unknown[]>(loadings: { [K in keyof T]: Loading<T[K]> }): Loading<Loaded<T>> {
     // Typescript infers the number of variadic args requried for `then` from
     // the number of args in the callback at the start. 
     // But it then reverse-infers the types of the callback params from the types
