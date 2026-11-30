@@ -96,7 +96,6 @@ import {
     ValueRef
 } from "state/effect-rack";
 import { EffectRackPreset, effectRackToPreset, getDefaultSineWaveEffectRack, presetToEffectRack } from "state/keyboard-config";
-import { getKeyForKeyboardKey } from "state/keyboard-state";
 import { arrayAt, arrayMove, copyArray, filterInPlace, removeItem } from "utils/array-utils";
 import { assert, unreachable } from "utils/assert";
 
@@ -106,7 +105,7 @@ import { el, elsvg, im, ImCache, imdom } from "imcf";
 import { arrayMax, arrayMin } from "utils/math-utils";
 import { getNoteFrequency, getNoteIndex } from "utils/music-theory-utils";
 import { canRedo, canUndo, JSONUndoBuffer, newJSONUndoBuffer, redo, stepUndoBufferTimer, undo, undoBufferIsEmpty, writeToUndoBuffer, writeToUndoBufferDebounced } from "utils/undo-buffer-json";
-import { GlobalContext } from "./app";
+import { getKeyForKeyboardKey, GlobalContext } from "./app";
 import { imExportModal, imImportModal } from "./import-export-modals";
 import { drawSamples, imPlotBegin, imPlotEnd } from "./plotting";
 import { SoundLabState } from "./sound-lab";
@@ -891,9 +890,7 @@ export function imEffectRackEditor(
         }
 
         if (ctx.keyReleaseState) {
-            const { key } = ctx.keyReleaseState;
-
-            const instrumentKey = getKeyForKeyboardKey(ctx.keyboard, key);
+            const instrumentKey = getKeyForKeyboardKey(ctx.keyboard, ctx.keyReleaseState);
             if (instrumentKey) {
                 editor.mockDspHarness.messagesToSend.push({
                     setOscilatorSignal: [instrumentKey.index, { noteId: instrumentKey.noteId, signal: 0 }]
@@ -915,7 +912,7 @@ export function imEffectRackEditor(
                 ctx.handled = true;
             }
             if (!ctx.handled) {
-                const instrumentKey = getKeyForKeyboardKey(ctx.keyboard, key);
+                const instrumentKey = getKeyForKeyboardKey(ctx.keyboard, ctx.keyPressState);
                 if (instrumentKey) {
                     pressKey(instrumentKey.index, instrumentKey.noteId, ctx.keyPressState.isRepeat);
                     if (!ctx.keyPressState.isRepeat) {

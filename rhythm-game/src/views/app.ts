@@ -4,7 +4,7 @@ import { getCurrentPlaySettings, getDspInfo, getPlaybackSpeed, getPlaybackVolume
 import { el, im, ImCache, imdom } from "imcf";
 import { BLOCK, COL, imui, isEditingTextSomewhereInDocument, NA, PX } from "imcf/im-ui";
 import { DataRepository, loadChart, loadChartMetadataList, SequencerChartMetadata } from "state/data-repository.ts";
-import { getKeyForKeyboardKey, KeyboardState, newKeyboardState } from "state/keyboard-state.ts";
+import { InstrumentKey, KeyboardState, newKeyboardState } from "state/keyboard-state.ts";
 import {
     setPlaybackSpeed,
     startPlaying,
@@ -142,7 +142,7 @@ function handleKeyRelased(ctx: GlobalContext, keyPressState: KeyPressState): boo
 
     const sequencer = ctx.sequencer;
 
-    const instrumentKey = getKeyForKeyboardKey(ctx.keyboard, key);
+    const instrumentKey = getKeyForKeyboardKey(ctx.keyboard, keyPressState);
     if (instrumentKey) {
         const livePreview = sequencer.livePreview;
         if (livePreview.items.length > 0) {
@@ -368,11 +368,14 @@ function setCurrentView(ctx: GlobalContext, view: AppView) {
     }
 }
 
-type KeyPressState = {
+export type KeyPressState = {
     e: KeyboardEvent;
 
     key: string;
     keyUpper: string;
+    // We need this so that we can detect key presses properly on custom keyboard layouts
+    // (yes people really use them, I'm as shocked as you are)
+    keyCode: string;
     ctrlPressed: boolean,
     shiftPressed: boolean,
     altPressed: boolean;
@@ -391,6 +394,7 @@ function newKeyPressState(e: KeyboardEvent): KeyPressState {
         e,
         key: "",
         keyUpper: "",
+        keyCode: "",
         ctrlPressed: false,
         shiftPressed: false,
         altPressed: false,
@@ -409,6 +413,7 @@ function getKeyPressState(e: KeyboardEvent, dst: KeyPressState) {
         key = "RShift";
     }
     dst.key = key;
+    dst.keyCode = e.code;
     dst.keyUpper = key.toUpperCase();
     dst.ctrlPressed = e.ctrlKey || e.metaKey;
     dst.shiftPressed = e.shiftKey;
@@ -618,5 +623,11 @@ export function setLoadSaveModalClosed(ctx: GlobalContext) {
     const ui = ctx.ui;
     ui.loadSave.modal._open = false;
     ui.loadSave.modal.chartBeforeOpenMeta = null;
+}
+
+export function getKeyForKeyboardKey(state: KeyboardState, s: KeyPressState): InstrumentKey | undefined {
+    return state
+        .flatKeys
+        .find(k => k.keyboardKeyCode === s.keyCode);
 }
 

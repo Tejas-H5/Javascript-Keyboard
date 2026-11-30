@@ -4,11 +4,10 @@ import { imLine, LINE_HORIZONTAL, LINE_VERTICAL } from "components/im-line.ts";
 import { pressKey } from "dsp/dsp-loop-interface.ts";
 import { createKeyboardConfigPreset, loadKeyboardConfig } from "state/data-repository.ts";
 import { effectRackToPreset, getDefaultSineWaveEffectRack, KeyboardConfig, keyboardConfigDeleteSlot } from "state/keyboard-config.ts";
-import { getKeyForKeyboardKey } from "state/keyboard-state.ts";
 import { assert } from "utils/assert.ts";
 import { im, ImCache, imdom } from "imcf";
 import { BLOCK, COL, CssColor, imui, INLINE_BLOCK, NA, PERCENT, PX, ROW, START } from "imcf/im-ui";
-import { GlobalContext } from "./app.ts";
+import { getKeyForKeyboardKey, GlobalContext } from "./app.ts";
 import { imHoverable } from "./button.ts";
 import { imKeyboard } from "./keyboard.ts";
 import { imHeadingBegin, imHeadingEnd } from "./sound-lab-effect-rack-editor.ts";
@@ -285,7 +284,7 @@ export function imKeyboardConfigEditor(
                     ctx.handled = true;
                 }
             } else {
-                const instrumentKey = getKeyForKeyboardKey(ctx.keyboard, key);
+                const instrumentKey = getKeyForKeyboardKey(ctx.keyboard, ctx.keyPressState);
                 if (instrumentKey) {
                     pressKey(instrumentKey.index, instrumentKey.noteId, ctx.keyPressState.isRepeat);
                     ctx.handled = true;

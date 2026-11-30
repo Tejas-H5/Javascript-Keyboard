@@ -1,8 +1,8 @@
-import { getNoteIsSharp, getNoteText } from "utils/music-theory-utils.ts";
-import { KEYBOARD_LAYOUT } from "./keyboard-config";
 import { imdom, NormalizedKey } from "imcf";
 import { imui } from "imcf/im-ui";
 import { assert } from "utils/assert";
+import { getNoteText } from "utils/music-theory-utils.ts";
+import { KEYBOARD_LAYOUT } from "./keyboard-config";
 
 export type KeyboardState = {
     keys: InstrumentKey[][];
@@ -12,8 +12,7 @@ export type KeyboardState = {
 };
 
 export type InstrumentKey = {
-    keyboardKey: string;
-    keyboardKeyNormalized: NormalizedKey;
+    keyboardKeyCode: string;
     text: string;
     noteText: string;
     noteId: number;
@@ -60,21 +59,16 @@ function getLowerCase(key: string) {
     return key.toLowerCase();
 }
 
-export function getKeyForKeyboardKey(state: KeyboardState, key: string): InstrumentKey | undefined {
-    return state
-        .flatKeys
-        .find(k => k.keyboardKeyNormalized === imdom.getNormalizedKey(key));
-}
-
 function newKey(k: string): InstrumentKey {
-    const key = 
+    // NOTE: check all platforms windows, mac, linux
+    // https://developer.mozilla.org/en-US/docs/Web/API/UI_Events/Keyboard_event_code_values#code_values_on_windows
+    const keyCode = 
         k === "↵" ? "Enter" : 
-        k === "^" ? "RShift" :
-        k.toLowerCase();
+        k === "^" ? "ShiftRight" :
+        ("Key" + k.toUpperCase());
 
     return {
-        keyboardKey: key,
-        keyboardKeyNormalized: imdom.getNormalizedKey(key),
+        keyboardKeyCode: keyCode,
         text: k[0].toUpperCase() + k.substring(1),
         noteText: "",
         index: -1,

@@ -5,7 +5,6 @@ import { getCurrentOscillatorGain, isKeyPressed, pressKey, setPlaybackTime } fro
 import { el, im, ImCache, imdom, Stringifyable } from "imcf";
 import { BLOCK, CH, COL, CssColor, cssVars, EM, END, imui, LEFT, NA, PERCENT, PX, RIGHT, ROW, START, STRETCH } from "imcf/im-ui";
 import {
-    getKeyForKeyboardKey,
     InstrumentKey,
     KeyboardState
 } from "state/keyboard-state.ts";
@@ -32,7 +31,7 @@ import {
 import { arrayAt } from "utils/array-utils.ts";
 import { assert } from "utils/assert.ts";
 import { clamp, inverseLerp, inverseLerp2, lerp, max } from "utils/math-utils.ts";
-import { GlobalContext, setViewChartSelect, setViewEditChart } from "./app.ts";
+import { getKeyForKeyboardKey, GlobalContext, setViewChartSelect, setViewEditChart } from "./app.ts";
 import { imGameplayContainerBegin, imGameplayContainerEnd } from "./gameplay-elements.ts";
 import { cssVarsApp, getCurrentTheme } from "./styling.ts";
 import { imBeginBlock, imEndBlock } from "ui-primitives/index.ts";
@@ -288,7 +287,7 @@ function handleGameplayKeyDown(ctx: GlobalContext, s: GameplayState): boolean {
             setPausedState(ctx, s, !s.pauseMenu.isPaused);
             handled = true;
         } else {
-            const instrumentKey = getKeyForKeyboardKey(keyboard, key);
+            const instrumentKey = getKeyForKeyboardKey(keyboard, ctx.keyPressState);
             if (instrumentKey) {
                 if (!rewindStarted) {
                     // Don't allow key presses during the rewind

@@ -1,7 +1,6 @@
 import { pressKey } from "dsp/dsp-loop-interface.ts";
 import { im, ImCache } from "imcf";
 import { imui, ROW } from "imcf/im-ui";
-import { getKeyForKeyboardKey } from "state/keyboard-state.ts";
 import {
     playFromCursor,
     playFromLastMeasure,
@@ -47,6 +46,7 @@ import { getTime } from "utils/time.ts";
 import { imSequencer } from "views/edit-view-sequencer.ts";
 import {
     copyNotesToTempStore,
+    getKeyForKeyboardKey,
     GlobalContext,
     pasteNotesFromTempStore,
     redoSequencerEdit,
@@ -355,7 +355,7 @@ function handleEditChartKeyDown(ctx: GlobalContext, editView: EditViewState): bo
         return true;
     }
 
-    const instrumentKey = getKeyForKeyboardKey(keyboard, key);
+    const instrumentKey = getKeyForKeyboardKey(keyboard, ctx.keyPressState);
     if (instrumentKey) {
         // need to handle '/' even though it wasn't actually pressed.
         // hence not early returning on repeats
