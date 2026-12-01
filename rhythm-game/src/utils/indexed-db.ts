@@ -21,7 +21,7 @@
 
 import { filterInPlace } from "./array-utils";
 import { assert } from "./assert";
-import { Loading, Result, then, loadingValue, setLoadingValue, join, fromPromise, withDefault, loadedValue } from "./async-utils";
+import { Loading, Result, then, loadingValue, setLoadingValue, join, fromPromise, withDefault, loadedValue, mustGetLoadedValue } from "./async-utils";
 
 export function bytesToMegabytes(bytes: number) {
     return bytes / 1024 / 1024;
@@ -67,11 +67,8 @@ export type MetadataPairTableDef<TData, TMetadata> = {
 
     toMetadata: (data: TData) => TMetadata;
 
-    // I used to enqueue all the metadata loads and run them sequentially for some reason.
-    // TODO: remove once we've confirmed we dont need to do this
-    // loadedMetadata: number;
-    // queue:          Loading<TMetadata[]>[] | undefined;
-    allItemsAsync: TMetadata[];
+    // Once loaded, we fork all writes to the database and this state
+    metadataListLoad: Loading<TMetadata[]> | undefined;
 };
 
 export const KEYGEN_NONE = 0;
@@ -367,22 +364,19 @@ export function newMetadataPairTableDef<TData, TMetadata>(
         data:           dataTable,
         metadata:       metadataTable,
         toMetadata:     getMetadata,
-        allItemsAsync:  [],
+        metadataListLoad:           undefined,
     };
 }
 
 // No getAllData function, to discourage such thing
 export function getAllMetadata<TData, TMetadata>(tx: ReadTransaction, tables: MetadataPairTableDef<TData, TMetadata>) {
-    if (tables.allItemsAsync) {
-        return loadedValue(tables.allItemsAsync);
+    if (tables.metadataListLoad) {
+        return then(val => val, tables.metadataListLoad);
     }
 
     const valOrError = getAll(tx, tables.metadata);
-    const val = withDefault(valOrError, []);
-    return then(val => {
-        tables.allItemsAsync = val;
-        return val;
-    }, val)
+    tables.metadataListLoad = withDefault(valOrError, []);
+    return tables.metadataListLoad;
 }
 
 export function getData<TData, TMetadata>(
@@ -414,8 +408,9 @@ export function updateData<TData, TMetadata>(
     tables:  MetadataPairTableDef<TData, TMetadata>,
     newData: TData,
 ): Loading<Result<{ data: TData, metadata: TMetadata }>> {
+    const list = mustGetLoadedValue(tables.metadataListLoad);
     const id     = newData[tables.data.keyPath] as ValidKey;
-    const target = tables.allItemsAsync.find(m => m[tables.metadata.keyPath] === id);
+    const target = list.find(m => m[tables.metadata.keyPath] === id);
 
     if (!target) {
         const message = "Metadata was not present in loaded metadata list. Only metadata we have first loaded can be updated.";
@@ -457,7 +452,7 @@ export function updateData<TData, TMetadata>(
  * If the id is nil, creates a new data/metadata pair.
  * Else, updates the existing data/metadata pair.
  */
-export function saveData<TData, TMetadata>(tx: WriteTransaction, tables: MetadataPairTableDef<TData, TMetadata>, newData: TData): Loading<boolean> {
+export function saveData<TData, TMetadata>(tx: WriteTransaction, tables: MetadataPairTableDef<TData, TMetadata>, newData: TData): Loading<Result<boolean>> {
     const id  = newData[tables.data.keyPath] as ValidKey;
 
     let task;
@@ -467,7 +462,10 @@ export function saveData<TData, TMetadata>(tx: WriteTransaction, tables: Metadat
         task = updateData(tx, tables, newData);
     }
 
-    return then(_ => true, task);
+    return then(result => {
+        if ("error" in result) return { error: result.error };
+        return { value: true };
+    }, task);
 }
 
 export function createData<TData, TMetadata>(
@@ -487,17 +485,17 @@ export function createData<TData, TMetadata>(
 
         const put = putOne(tx, tables.data, newData)
         return then(_ => {
+            const list = mustGetLoadedValue(tables.metadataListLoad);
+
             // Since we know what happens to the list when we create an item in the database, we can 
             // simply do the same on our side as well, rather than reloading all entries from the database.
-            const idx = tables
-                .allItemsAsync
-                .findIndex(val => val[tables.metadata.keyPath] === metadata[tables.metadata.keyPath]);
+            const idx = list.findIndex(val => val[tables.metadata.keyPath] === metadata[tables.metadata.keyPath]);
 
             if (idx !== -1) {
                 return { error: "Something else already created this data while we were creating it !!!"};
             }
 
-            tables.allItemsAsync.push(metadata);
+            list.push(metadata);
             return { value: { data: newData, metadata: metadata } };
         }, put);
     }, idResult);
@@ -514,11 +512,12 @@ export function putData<TData, TMetadata>(tx: WriteTransaction, tables: Metadata
     const putData     = putOne(tx, tables.data, newData);
 
     const finalizeMetadata = then(_ => {
-        const idx = tables.allItemsAsync.findIndex(m => m[tables.metadata.keyPath] === id);
+        const list = mustGetLoadedValue(tables.metadataListLoad);
+        const idx = list.findIndex(m => m[tables.metadata.keyPath] === id);
         if (idx === -1) {
-            tables.allItemsAsync.push(newMetadata);
+            list.push(newMetadata);
         } else {
-            assignToObject(tables.allItemsAsync[idx], newMetadata);
+            assignToObject(list[idx], newMetadata);
         }
     }, putMetadata)
 
@@ -537,7 +536,8 @@ export function deleteData<TData, TMetadata>(tx: WriteTransaction, tables: Metad
     const deleteData     = deleteOne(tx, tables.data, id);
 
     const finalizeMetadata = then(_ => {
-        filterInPlace(tables.allItemsAsync, m => m[tables.metadata.keyPath] !== id);
+        const list = mustGetLoadedValue(tables.metadataListLoad);
+        filterInPlace(list, m => m[tables.metadata.keyPath] !== id);
     }, deleteMetadata)
 
     return join([deleteData, finalizeMetadata]);

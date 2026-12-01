@@ -1,6 +1,6 @@
 import { getAllBundledCharts, getAllBundledChartsMetadata } from "assets/bundled-charts.ts";
 import { assert } from "utils/assert.ts";
-import { join, loadedValue, Loading, Result, then, trackTask } from "utils/async-utils.ts";
+import { join, loadedValue, Loading, mustGetLoadedValue, Result, then, trackTask, unwrapResult } from "utils/async-utils.ts";
 import * as idb from "utils/indexed-db.ts";
 import { utf16ByteLength } from "utils/utf8.ts";
 import { EffectRackPreset, EffectRackPresetMetadata, effectRackPresetToMetadata, KeyboardConfig } from "./keyboard-config.ts";
@@ -188,7 +188,8 @@ export function cleanupChartRepo(repo: DataRepository) {
 
 export type SequencerChartMetadata = Pick<SequencerChart, "id" | "name">;
 
-export function loadChart(repo: DataRepository, id: number) {
+
+export function loadChart(repo: DataRepository, id: number): Loading<SequencerChart | undefined> {
     if (isBundledChartId(id)) {
         // Bundled charts will load substantially faster, since they ship with the game
         const bundled = getAllBundledCharts();
@@ -235,66 +236,58 @@ export function saveChart(repo: DataRepository, chart: SequencerChart) {
             chart._savedStatus = CHART_STATUS_SAVED;
         }
 
-        updateAvailableMetadata(repo, tables.chart.allItemsAsync);
+        const list = mustGetLoadedValue(tables.chart.metadataListLoad);
+        updateAvailableMetadata(repo, list);
 
         return { value: true };
     }, saveTask);
 
-    trackTask("saveChart", task)
+    return trackTask("saveChart", task)
 }
 
 // Creates a chart, returns it's id
-export function createChart(
-    repo: DataRepository,
-    chart: SequencerChart,
-    cb: Then<Result<SequencerChartMetadata>>,
-): Done {
-    cb = trackTask("createChart", cb);
-
+export function createChart(repo: DataRepository, chart: SequencerChart) {
     chart.name = chart.name.trim();
 
     const tx = repositoryWriteTx(repo, [tables.chart]);
 
     const data = compressChart(chart);
-    return idb.createData(tx, tables.chart, data, (val) => {
+
+    const val = idb.createData(tx, tables.chart, data);
+    const task: Loading<Result<SequencerChart>> = then(val => {
         if ("error" in val) {
             logError(val.error);
-            return cb({ error: val.error });
+            return { error: val.error };
         }
 
-        const medata = val.value.metadata;
+        const metadata = val.value.metadata;
 
         assert(data.i > 0);
         chart.id = data.i;
 
-        return loadChartMetadataListTx(repo, tx, () => {
-            if (chart._savedStatus === CHART_STATUS_UNSAVED) {
-                chart._savedStatus = CHART_STATUS_SAVED;
-            }
-            return cb({ value: medata });
-        })
-    });
+        if (chart._savedStatus === CHART_STATUS_UNSAVED) {
+            chart._savedStatus = CHART_STATUS_SAVED;
+        }
+        return { value: metadata };
+    }, val);
+
+    return trackTask("createChart", task);
 }
 
-export function deleteChart(repo: DataRepository, chartToDelete: SequencerChart, cb: Then<void>): Done {
-    cb = trackTask("deleteChart", cb);
-
+export function deleteChart(repo: DataRepository, chartToDelete: SequencerChart) {
     if (chartToDelete._savedStatus === CHART_STATUS_READONLY) {
         logError("Can't delete a bundled chart");
-        return cb();
+        return;
     }
 
     if (chartToDelete.id <= 0) {
         // Our work here is done :)
-        return cb();
+        return;
     }
 
     const tx = repositoryWriteTx(repo, [tables.chart]);
-    return idb.deleteData(tx, tables.chart, chartToDelete.id, () => {
-        return loadChartMetadataListTx(repo, tx, () => {
-            return cb();
-        });
-    });
+    const task = idb.deleteData(tx, tables.chart, chartToDelete.id);
+    trackTask("deleteChart", task);
 }
 
 export function findChartMetadata(repo: DataRepository, id: number): SequencerChartMetadata | undefined {
@@ -304,80 +297,72 @@ export function findChartMetadata(repo: DataRepository, id: number): SequencerCh
 /////////////////////////////////////
 // Effects rack presets
 
-export function loadAllEffectRackPresets(repo: DataRepository, cb: Then<EffectRackPresetMetadata[]>): Done {
-    cb = trackTask("loadAllEffectRackPresets", cb);
+export function loadAllEffectRackPresets(repo: DataRepository) {
     const tx = repositoryReadTx(repo, [tables.effectRackPresets])
-    return idb.getAllMetadata(tx, tables.effectRackPresets, (list) => {
+    const list = idb.getAllMetadata(tx, tables.effectRackPresets);
+    const task = then(list => {
         recomputeEffectRackPresets(repo);
-        return cb(list);
-    });
+        return list;
+    }, list);
+    return trackTask("loadAllEffectRackPresets", task);
 }
 
-export function loadEffectRackPreset(repo: DataRepository, meta: EffectRackPresetMetadata, cb: Then<EffectRackPreset>): Done {
-    cb = trackTask("loadEffectRackPreset", cb);
-
+export function loadEffectRackPreset(repo: DataRepository, meta: EffectRackPresetMetadata): Loading<EffectRackPreset | undefined> {
     if (meta.id < 0) {
         const bundled = getAllBundledEffectRacks();
         const preset = bundled.find(p => p.id === meta.id);
         if (!preset) {
             logError("Bundled preset not found: " + meta.id);
-            return CANCELLED;
         }
-
-        return cb(preset);
+        return loadedValue(preset);
     }
 
     const tx = repositoryReadTx(repo, [tables.effectRackPresets]);
-    return idb.getData(tx, tables.effectRackPresets, meta.id, preset => {
-        if (!preset) {
+    const preset = idb.getData(tx, tables.effectRackPresets, meta.id);
+    const task = then(preset => {
+        if ("error" in preset) {
             logError("We expected the preset to be present if you were able to have a reference to it's metadata object");
-            return CANCELLED;
+            return;
         }
+        return preset.value.data;
+    }, preset);
 
-        return cb(preset);
-    });
+    return trackTask("loadEffectRackPreset", task);
 }
 
-export function createEffectRackPreset(
-    repo: DataRepository,
-    preset: EffectRackPreset,
-    cb: Then<{ data: EffectRackPreset; metadata: EffectRackPresetMetadata } | undefined>
-): Done {
-    cb = trackTask("createEffectRackPreset", cb);
-
+export function createEffectRackPreset(repo: DataRepository, preset: EffectRackPreset) {
     const tx = repositoryWriteTx(repo, [tables.effectRackPresets]);
-    return idb.createData(tx, tables.effectRackPresets, preset, (val) => {
-        if ("error" in val) {
-            logError(val);
-            return DONE;
-        }
-
+    const val = idb.createData(tx, tables.effectRackPresets, preset);
+    const task = then((val) => {
+        if ("error" in val) return val;
         recomputeEffectRackPresets(repo);
-        return cb(val.value);
-    });
+        return { value: val.value };
+    }, val);
+    return trackTask("createEffectRackPreset", task)
 }
 
-export function updateEffectRackPreset(repo: DataRepository, preset: EffectRackPreset, cb: Then<void>): Done {
-    cb = trackTask("updateEffectRackPreset", cb);
+export function updateEffectRackPreset(repo: DataRepository, preset: EffectRackPreset) {
     const tx = repositoryWriteTx(repo, [tables.effectRackPresets]);
-    return idb.updateData(tx, tables.effectRackPresets, preset, () => {
+    const update = idb.updateData(tx, tables.effectRackPresets, preset);
+    const task = then(() => {
         recomputeEffectRackPresets(repo);
-        return cb();
-    });
+    }, update);
+    return trackTask("updateEffectRackPreset", task)
 }
 
-export function deleteEffectRackPreset(repo: DataRepository, preset: EffectRackPreset, cb: Then<void>): Done {
-    cb = trackTask("deleteEffectRackPreset", cb);
+export function deleteEffectRackPreset(repo: DataRepository, preset: EffectRackPreset) {
     const tx = repositoryWriteTx(repo, [tables.effectRackPresets]);
-    return idb.deleteData(tx, tables.effectRackPresets, preset.id, () => {
+    const deletion = idb.deleteData(tx, tables.effectRackPresets, preset.id);
+    const task = then(() => {
         recomputeEffectRackPresets(repo);
-        return cb();
-    })
+    }, deletion)
+    return trackTask("deleteEffectRackPreset", task)
 }
 
 function recomputeEffectRackPresets(repo: DataRepository) {
+    const effectRackPresetsMetadata = mustGetLoadedValue(tables.effectRackPresets.metadataListLoad);
     repo.effectRackPresets.allEffectRackPresets = [
-        ...repo.tables.effectRackPresets.allItemsAsync,
+        ...effectRackPresetsMetadata,
         ...getAllBundledEffectRacksMetadata(),
     ];
 
@@ -421,67 +406,69 @@ export const DEFAULT_GROUP_NAME = "ungrouped";
 /////////////////////////////////////
 // Keyboard Configs
 
-export function loadAllKeyboardConfigPresets(repo: DataRepository, cb: Then<KeyboardConfigMetadata[]>): Done {
+export function loadAllKeyboardConfigPresets(repo: DataRepository) {
     const tx = repositoryReadTx(repo, [tables.keyboardPresets]);
-    return idb.getAllMetadata(tx, tables.keyboardPresets, (list) => {
+    const list = idb.getAllMetadata(tx, tables.keyboardPresets);
+    const task = then(list => {
         recomputeKeyboardConfigPresets(repo);
-        return cb(list);
-    });
+        return list;
+    }, list);
+    return trackTask("loadAllKeyboardConfigPresets", task);
 }
 
 // TODO: debounced, keyed on id
-export function saveKeyboardConfig(
-    repo: DataRepository,
-    config: KeyboardConfig,
-    cb: Then<boolean>,
-): Done {
-    cb = trackTask("saveKeyboardConfig", cb);
+export function saveKeyboardConfig( repo: DataRepository, config: KeyboardConfig) {
     const tx = repositoryWriteTx(repo, [tables.keyboardPresets]);
-    return idb.updateData(tx, tables.keyboardPresets, config, () => {
+    const update = idb.updateData(tx, tables.keyboardPresets, config);
+    const task = then(() => {
         recomputeKeyboardConfigPresets(repo);
-        return cb(true);
-    });
+    }, update);
+    return trackTask("saveKeyboardConfig", task);
 }
 
 export function createKeyboardConfigPreset(
     repo: DataRepository,
-    preset: KeyboardConfig,
-    cb: Then<{ data: KeyboardConfig; metadata: KeyboardConfigMetadata }>,
-): Done {
-    cb = trackTask("createKeyboardConfigPreset", cb);
+    preset: KeyboardConfig
+): Loading<{ data: KeyboardConfig; metadata: KeyboardConfigMetadata } | undefined> {
     const tx = repositoryWriteTx(repo, [tables.keyboardPresets]);
-    return idb.createData(tx, tables.keyboardPresets, preset, (val) => {
+    const val = idb.createData(tx, tables.keyboardPresets, preset);
+    const task = then(val => {
         if ("error" in val) {
             logError(val.error);
-            return DONE;
-        }
+            return undefined;
+        } 
 
         recomputeKeyboardConfigPresets(repo);
-        return cb(val.value);
-    });
+        return val.value;
+    }, val);
+    return trackTask("createKeyboardConfigPreset", task);
 }
 
 export function loadKeyboardConfig(
     repo: DataRepository,
-    metadata: KeyboardConfigMetadata,
-    cb: Then<KeyboardConfig | undefined>,
-): Done {
-    cb = trackTask("loadKeyboardConfig", cb);
+    metadata: KeyboardConfigMetadata
+): Loading<{ data: KeyboardConfig; metadata: KeyboardConfigMetadata } | undefined> {
     const tx = repositoryReadTx(repo, [tables.keyboardPresets]);
-    return idb.getData(tx, tables.keyboardPresets, metadata.id, cb);
+    const data = idb.getData(tx, tables.keyboardPresets, metadata.id);
+    const task = unwrapResult(data);
+    return trackTask("loadKeyboardConfig", task);
 }
 
-export function deleteKeyboardConfig(repo: DataRepository, toDelete: KeyboardConfig, cb: Then<void>): Done {
+export function deleteKeyboardConfig(repo: DataRepository, toDelete: KeyboardConfig) {
+    let task;
+
     if (toDelete.id <= 0) {
         // Our work here is done :)
-        return cb(undefined);
+        task = loadedValue(undefined);
+    } else {
+        const tx = repositoryWriteTx(repo, [tables.chart]);
+        const val = idb.deleteData(tx, repo.tables.chart, toDelete.id);
+        task = then(() => {
+            recomputeKeyboardConfigPresets(repo);
+        }, val);
     }
 
-    const tx = repositoryWriteTx(repo, [tables.chart]);
-    return idb.deleteData(tx, tables.chart, toDelete.id, (val) => {
-        recomputeKeyboardConfigPresets(repo);
-        return cb(val);
-    });
+    return task;
 }
 
 export type KeyboardConfigMetadata = {
@@ -506,7 +493,8 @@ export function keyboardConfigToMetadata(config: KeyboardConfig): KeyboardConfig
 function recomputeKeyboardConfigPresets(repo: DataRepository) {
     const groups = repo.keyboardConfigPresets.groups;
     groups.clear();
-    for (const preset of repo.tables.keyboardPresets.allItemsAsync) {
+    const keyboadPresetsMetadata = mustGetLoadedValue(repo.tables.keyboardPresets.metadataListLoad);
+    for (const preset of keyboadPresetsMetadata) {
         forEachPresetGroup(preset.name, group => {
             let presets = groups.get(group) ?? [];
             presets.push(preset);

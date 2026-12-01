@@ -1,7 +1,7 @@
 import { saveChart } from "state/data-repository";
 import { isReadonlyChart, } from "state/sequencer-chart";
 import { GlobalContext } from "./app";
-import { DONE } from "utils/async-utils";
+import { then } from "utils/async-utils";
 
 const saveTasks = new Set<number>();
 export function isSavingAnyChart() {
@@ -20,9 +20,8 @@ export function runSaveCurrentChartTask(ctx: GlobalContext) {
     editView.chartSaveTimerSeconds = -1;
 
     saveTasks.add(chart.id);
-    saveChart(ctx.repo, chart, () => {
-        saveTasks.delete(chart.id)
-        return DONE;
-    })
+    const save = saveChart(ctx.repo, chart);
+
+    return then(() => saveTasks.delete(chart.id), save);
 }
 

@@ -1,13 +1,12 @@
 import { imButtonIsClicked } from "components/button.ts";
-import { imLine, LINE_VERTICAL } from "components/im-line.ts";
 import { el, im, ImCache, imdom } from "imcf";
 import { BLOCK, COL, imui, NA, PERCENT, PX, ROW, scrollIntoViewVH, STRETCH } from "imcf/im-ui";
-import { playAll, playFromCursor, setPlaybackSpeed, startPlaying, stopPlayback } from "state/playing-pausing.ts";
-import { CHART_STATUS_READONLY, FRACTIONAL_UNITS_PER_BEAT, isBundledChartId } from "state/sequencer-chart.ts";
+import { playFromCursor, setPlaybackSpeed, stopPlayback } from "state/playing-pausing.ts";
+import { CHART_STATUS_READONLY, isBundledChartId } from "state/sequencer-chart.ts";
 import { getCurrentChartOrNullIfLoading } from "state/sequencer-state.ts";
 import { ChartSelectState, getCurrentChartMetadata } from "state/ui-state.ts";
 import { assert } from "utils/assert.ts";
-import { Done, DONE, Then } from "utils/async-utils.ts";
+import { then } from "utils/async-utils.ts";
 import { clamp, lerp } from "utils/math-utils.ts";
 import {
     GlobalContext,
@@ -22,7 +21,6 @@ import { imHoverable } from "./button.ts";
 import { imGameplayContainerBegin, imGameplayContainerEnd } from "./gameplay-elements.ts";
 import { imGameplayKeyboard, newGameplayState, recomputeGameplayStuff } from "./gameplay.ts";
 import { cssVarsApp } from "./styling.ts";
-import { setPlaybackVolume } from "dsp/dsp-loop-interface.ts";
 
 function handleChartSelectKeyDown(ctx: GlobalContext, s: ChartSelectState): boolean {
     if (!ctx.keyPressState) return false;
@@ -64,36 +62,36 @@ function handleChartSelectKeyDown(ctx: GlobalContext, s: ChartSelectState): bool
     }
 
     if (listNavAxis !== 0) {
-        moveChartSelection(ctx, listNavAxis, () => DONE);
+        moveChartSelection(ctx, listNavAxis);
         return true;
     }
 
     return false;
 }
 
-export function moveChartSelection(ctx: GlobalContext, listNavAxis: number, cb: Then<void>): Done {
-    if (listNavAxis === 0) return cb();
+export function moveChartSelection(ctx: GlobalContext, listNavAxis: number) {
+    if (listNavAxis === 0) return;
 
     const availableCharts = ctx.repo.charts.allChartMetadata;
-    if (availableCharts.length === 0) return cb();
+    if (availableCharts.length === 0) return;
 
     const meta = getCurrentChartMetadata(ctx);
     if (!meta) {
-        return setCurrentChartMeta(ctx, availableCharts[0], cb);
+        return setCurrentChartMeta(ctx, availableCharts[0]);
     } 
 
     const idx = availableCharts.indexOf(meta);
     assert(idx !== -1);
 
     const newIdx = clamp(idx + listNavAxis, 0, availableCharts.length - 1);
-    return setCurrentChartMeta(ctx, availableCharts[newIdx], () => {
+    const setOp = setCurrentChartMeta(ctx, availableCharts[newIdx]);
+    return then(() => {
         // UI sound effect
         const keyboardPitch = newIdx / availableCharts.length;
         const lowPitch = 0.2;
         const highPitch = 0.8;
         playKeyPressForUI(ctx, lerp(lowPitch, highPitch, 1 - keyboardPitch));
-        return cb();
-    });
+    }, setOp);
 }
 
 export function imChartSelect(c: ImCache, ctx: GlobalContext) {
@@ -135,7 +133,7 @@ export function imChartSelect(c: ImCache, ctx: GlobalContext) {
                                 if (imdom.hasMouseOver(c)) {
                                     if (lastSelected.id !== metadata.id) {
                                         lastSelected.id = metadata.id;
-                                        setCurrentChartMeta(ctx, metadata, () => DONE);
+                                        setCurrentChartMeta(ctx, metadata);
                                     }
                                 }
 

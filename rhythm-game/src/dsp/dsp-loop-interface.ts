@@ -1,7 +1,7 @@
 import { EffectRackPreset, effectRackToPreset, getDefaultSineWaveEffectRack, KeyboardConfig, newKeyboardConfig } from "state/keyboard-config.ts";
-import { DONE_ALREADY, Done, Then } from "utils/async-utils.ts";
 import { getDspLoopClassUrl } from "./dsp-loop-class-url.ts";
 import { DspInfo, DspLoopMessage, DSPPlaySettings, newDspPlaySettings } from "./dsp-loop.ts";
+import { fromPromise, then } from "utils/async-utils.ts";
 
 // TODO: dont use a global object for this
 
@@ -205,10 +205,11 @@ function resumeAudio() {
     audioCtx.resume().catch(console.error);
 }
 
-export function initDspLoopInterface(onDspMessage: () => void, then: Then<boolean>): Done {
+export function initDspLoopInterface(onDspMessage: () => void) {
     // registers the DSP loop. we must communicate with this thread through a Port thinggy
     const url = getDspLoopClassUrl();
-    audioCtx.audioWorklet.addModule(url).then(() => {
+    const addedModule = fromPromise(audioCtx.audioWorklet.addModule(url));
+    return then(() => {
         // TODO: check if we need to not revoke this for debugging purposes.
         // URL.revokeObjectURL(url);
 
@@ -265,10 +266,6 @@ export function initDspLoopInterface(onDspMessage: () => void, then: Then<boolea
                 onDspMessage();
             }
         });
-
-        return then(true);
-    });
-
-    return DONE_ALREADY;
+    }, addedModule);
 }
 

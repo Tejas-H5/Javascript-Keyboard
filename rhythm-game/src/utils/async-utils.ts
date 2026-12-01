@@ -1,23 +1,10 @@
 // A series of utils that allow me to avoid using Promises ever.
-// The main issues with promises:
-// - They make highly concurrent code look serial, and thus prevent TypeScript from catching certain classes of bugs
-// - They don't work exactly as you expect them to work. There are times you expect the to do work in the same
-//      event tick but they never do I don't think
-//
-// I suspect that callback-based code can be just as clean as async/await,
-// if not cleaner, with the right thought process.
+// See the async await devlog for more info.
 
 import { assert } from "./assert";
 
 // RUST mentioned?!?
 export type Result<T, E=string> = | { value: T; } | { error: E  };
-
-// Allows callsite to choose if they want to treat value not found because it wasn't found
-// and value wasn't found because we encountered an error while finding it the same or differently.
-export type GetResult<T, E=string> = {
-    value?: T | undefined;
-    error?: E;
-}
 
 // TODO: rename to callback-utils
 export type RunningTasks = {
@@ -37,7 +24,7 @@ export function getTasks(): RunningTasks {
     return globalTaskTracker;
 }
 
-export function trackTask<T>(name: string, loading: Loading<T>, tracker = globalTaskTracker) {
+export function trackTask<T>(name: string, loading: Loading<T>, tracker = globalTaskTracker): Loading<T> {
     const task: Task = {
         name: name,
         t0:   performance.now(),
@@ -65,7 +52,7 @@ export function trackTask<T>(name: string, loading: Loading<T>, tracker = global
         }
 
         return val;
-    }, loading)
+    }, loading) as Loading<T>
 }
 
 
@@ -74,54 +61,99 @@ export function trackTask<T>(name: string, loading: Loading<T>, tracker = global
  * It's extremely similar to Promise, except you cannot use `async`/`await`
  * with it.
  * As such, it's concurrent by default rather than sequential by default.
+ *
+ * ======== WARNING: details for nerds =========
+ *
+ * const y = (b: boolean): Loading<string | number> => {
+ *      if (b) {
+ *          return loadedValue("a")
+ *      }
+ *      return loadedValue(0)
+ *  }
+ *
+ *  In order for this to work, T must be 'covariant'.
+ *  Idk what that means, but basically T should always be in an 'output' position.
+ *  That way, Loading<A> | Loading<B> can widen to Loading<A | B>.
+ *
+ *  Callbacks on the otherhand, like `(val: T) => void` put T into an 'input' position,
+ *  so the typescript compiler can no longer widen the generic type since it will break
+ *  the type of input that the callbacks expect.
+ *
+ *  We get around this by declaring callbacks in an implementation class,
+ *  and only exposing this interface everywhere! (Supposedly this is how Promise does it).
+ *  Thankyou google AI for explaining this one.
  */
-export class Loading<T> /* We deliberately do NOT implpement PromiseLike here */ {
-    value: null | { loaded: T } = null;
-    callbacks: LoadingCallback<T>[] = [];
+export interface Loading<T> {
+    value: null | { readonly loaded: T };
+}
+
+export function mustGetLoadedValue<T>(l: Loading<T> | null | undefined) {
+    if (!l) {
+        throw new Error("Expected load to have at least started");
+    }
+    if (!l.value) {
+        throw new Error("Expected load to have completed");
+    }
+    return l.value.loaded;
+}
+
+class LoadingImpl<T> implements Loading<T> {
+    value: null | { readonly loaded: T } = null;
+
+    #callbacks: LoadingCallback<T>[] = [];
+
+    onLoaded(cb: LoadingCallback<T>) {
+        if (this.value) {
+            cb(this.value.loaded);
+        } else {
+            this.#callbacks.push(cb);
+        }
+    }
+
+    setLoadingValue(val: T) {
+        if (this.value) {
+            console.warn("Multiple things tried setting this value, which is unexpected");
+            return;
+        }
+
+        this.value = { loaded: val };
+        for (const cb of this.#callbacks) {
+            try {
+                cb(val);
+            } catch(e) {
+                console.error(e)
+            }
+        }
+    }
 }
 
 type LoadingCallback<T> = (value: T) => void;
 
 // It's fine to just use `then` everywhere in user code
-function onLoaded<T>(l: Loading<T>, cb: LoadingCallback<T>) {
-    if (l.value) {
-        cb(l.value.loaded);
-    } else {
-        l.callbacks.push(cb);
-    }
-}
 
-export function loadingValue<T>() {
-    return new Loading<T>();
+export function loadingValue<T>(): Loading<T> {
+    return new LoadingImpl<T>();
 }
 
 export function loadedValue<T>(val: T): Loading<T> {
-    const result = loadingValue<T>();
-    setLoadingValue(result, val);
+    const result = new LoadingImpl<T>();
+    result.setLoadingValue(val);
     return result;
 }
 
 export function setLoadingValue<T>(loading: Loading<T>, val: T) {
-    if (loading.value) {
-        console.warn("Multiple things tried setting this loading value, which is unexpected");
-        return;
-    }
-
-    loading.value = { loaded: val };
-    for (const cb of loading.callbacks) {
-        try {
-            cb(val);
-        } catch(e) {
-            console.error(e)
-        }
+    if (loading instanceof LoadingImpl) {
+        loading.setLoadingValue(val);
+    } else {
+        throw new Error("You might have two copies of this module loaded")
     }
 }
 
 export function fromPromise<T>(promise: Promise<T>): Loading<Result<T>> {
-    const result = loadingValue<Result<T>>();
+    const result = new LoadingImpl<Result<T>>();
     promise
-        .then(value => setLoadingValue(result, { value }))
-        .catch(error => setLoadingValue(result, { error }));
+        .then(value => result.setLoadingValue({ value }))
+        .catch(error => result.setLoadingValue({ error }));
     return result;
 }
 
@@ -139,8 +171,8 @@ type Loaded<T> = T extends null | undefined ? T :
 
 function unwrapLoading<T>(val: Loading<T> | T, cb: (val: Loaded<T>) => void) {
     const process = (val: Loading<T> | T) => {
-        if (val instanceof Loading) {
-            onLoaded(val, loaded => process(loaded));
+        if (val instanceof LoadingImpl) {
+            val.onLoaded(loaded => process(loaded));
         } else {
             cb(val as Loaded<T>);
         }
@@ -151,10 +183,10 @@ function unwrapLoading<T>(val: Loading<T> | T, cb: (val: Loaded<T>) => void) {
 
 // We just implemented promise.all from scratch! lets go.
 export function then<T extends unknown[], CB extends (...items: T) => unknown, V extends ReturnType<CB>>(
-    cb: CB,
+    continuation: CB,
     ...vals: { [K in keyof T]: T[K] | Loading<T[K]> }
 ): Loading<Loaded<V>> {
-    const result = loadingValue<Loaded<V>>();
+    const result = new LoadingImpl<Loaded<V>>();
 
     let processed = 0;
     const args: unknown[] = vals.map(() => undefined);
@@ -166,15 +198,25 @@ export function then<T extends unknown[], CB extends (...items: T) => unknown, V
         })
     }
 
-    const onProcessed = () => {
+    function onProcessed() {
         processed += 1;
-        if (processed !== vals.length) {
-            const value = cb(...args as T) as V;
-            unwrapLoading(value, loaded => setLoadingValue(result, loaded));
+        if (processed === vals.length) {
+            const value = continuation(...args as T) as V;
+            unwrapLoading(value, loaded => result.setLoadingValue(loaded));
         }
     }
 
     return result;
+}
+
+export function unwrapResult<T, E>(result: Loading<Result<T, E>>): Loading<Loaded<T> | undefined> {
+    return then(result => {
+        if ("error" in result) {
+            console.error(result.error);
+            return undefined;
+        }
+        return result.value;
+    }, result);
 }
 
 export function join<T extends unknown[]>(loadings: { [K in keyof T]: Loading<T[K]> }): Loading<Loaded<T>> {

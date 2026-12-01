@@ -114,7 +114,7 @@ import { imEffectRackList, newPresetsListState, selectEffectRackPreset, startRen
 import { imKeyboardConfigEditorKeyboard, KeyboardConfigEditorState } from "./sound-lab-keyboard-editor";
 import { SvgContext } from "components/svg-context";
 import { cssVarsApp } from "./styling";
-import { CANCELLED, DONE } from "utils/async-utils";
+import { then } from "utils/async-utils";
 
 const MAX_NUM_FREQUENCIES = 16384;
 
@@ -2533,7 +2533,7 @@ function imEffectRackRightPanel(
 
                     if (imButtonIsClicked(c, "Overwrite", false, !!selectedPreset) && selectedPreset) {
                         selectedPreset.serialized = serializeEffectRack(effectRackEditor.effectRack);
-                        updateEffectRackPreset(ctx.repo, selectedPreset, () => DONE);
+                        updateEffectRackPreset(ctx.repo, selectedPreset);
                     }
 
                     if (imButtonIsClicked(c, "Rename", false, !!presetsList.selectedLoaded) && presetsList.selected && presetsList.selected) {
@@ -2541,20 +2541,20 @@ function imEffectRackRightPanel(
                     }
 
                     if (imButtonIsClicked(c, "Delete", false, !!selectedPreset) && selectedPreset) {
-                        deleteEffectRackPreset(ctx.repo, selectedPreset, () => DONE);
+                        deleteEffectRackPreset(ctx.repo, selectedPreset);
                         selectEffectRackPreset(ctx, presetsList, null);
                     }
 
                     if (imButtonIsClicked(c, "New")) {
                         const preset = effectRackToPreset(effectRackEditor.effectRack);
                         preset.name = "Unnamed";
-                        createEffectRackPreset(ctx.repo, preset, (val) => {
-                            if (!val) return CANCELLED;
-
-                            presetsList.openGroup = DEFAULT_GROUP_NAME;
-                            startRenamingPreset(ctx, presetsList, val.metadata)
-                            return DONE;
-                        });
+                        const creation = createEffectRackPreset(ctx.repo, preset);
+                        then(val => {
+                            if ("value" in val) {
+                                presetsList.openGroup = DEFAULT_GROUP_NAME;
+                                startRenamingPreset(ctx, presetsList, val.value.metadata);
+                            }
+                        }, creation);
                     }
                 } imui.End(c);
 

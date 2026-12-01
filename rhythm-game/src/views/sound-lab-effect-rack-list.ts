@@ -6,7 +6,7 @@ import { EffectRackPreset, EffectRackPresetMetadata } from "state/keyboard-confi
 import { assert } from "utils/assert";
 import { im, ImCache, imdom } from "imcf";
 import { GlobalContext } from "./app";
-import { CANCELLED, DONE } from "utils/async-utils";
+import { then } from "utils/async-utils";
 
 export type PresetsListState = {
     selected: EffectRackPresetMetadata | null;
@@ -37,14 +37,12 @@ export function selectEffectRackPreset(ctx: GlobalContext, s: PresetsListState, 
     if (!preset) return;
 
     // Maybe we should cancell this sooner somehow?
-    return loadEffectRackPreset(ctx.repo, preset, (val) => {
-        if (s.selected !== preset) {
-            return CANCELLED;
+    const data = loadEffectRackPreset(ctx.repo, preset);
+    then(data => {
+        if (data && s.selected === preset) {
+            s.selectedLoaded = data;
         }
-
-        s.selectedLoaded = val;
-        return DONE;
-    });
+    }, data);
 }
 
 export function startRenamingPreset(ctx: GlobalContext, s: PresetsListState, preset: EffectRackPresetMetadata) {
@@ -181,7 +179,7 @@ function imPresetsArray(
                             stopRenaming(ctx, s);
 
                             s.selectedLoaded.name = s.newName;
-                            updateEffectRackPreset(ctx.repo, s.selectedLoaded, () => DONE);
+                            updateEffectRackPreset(ctx.repo, s.selectedLoaded);
 
                             ctx.handled = true;
                         }

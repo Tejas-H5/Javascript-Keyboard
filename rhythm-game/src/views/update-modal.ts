@@ -2,15 +2,15 @@ import { imInfiniteProgress } from "app-components/infinite-progress";
 import { imModalBegin, imModalEnd } from "app-components/modal";
 import { imTextInputOneLine } from "app-components/text-input-one-line";
 import { imButtonIsClicked } from "components/button";
-import { BLOCK, COL, cssVars, imui, NA, PERCENT, PX, ROW } from "imcf/im-ui";
+import { im, ImCache, imdom } from "imcf";
+import { COL, cssVars, imui, PX, ROW } from "imcf/im-ui";
 import { createChart, deleteChart, saveChart } from "state/data-repository";
 import { CHART_STATUS_SAVED, CHART_STATUS_UNSAVED, newChart, whyCantIDeleteTheChart } from "state/sequencer-chart";
 import { NAME_OPERATION_COPY, NAME_OPERATION_CREATE, NAME_OPERATION_DELETE, NAME_OPERATION_RENAME, OperationType, UpdateModalState } from "state/ui-state";
 import { assert, unreachable } from "utils/assert";
-import { im, ImCache, imdom } from "imcf";
+import { Loading, Result, then, trackTask } from "utils/async-utils";
 import { GlobalContext, setCurrentChartMeta } from "./app";
 import { cssVarsApp } from "./styling";
-import { CANCELLED, Done, DONE, Result, Then, trackTask } from "utils/async-utils";
 
 function getButtonText(o: OperationType): string {
     switch(o) {
@@ -106,7 +106,7 @@ export function imUpdateModal(c: ImCache, ctx: GlobalContext, s: UpdateModalStat
     }
 
     if (doAction) {
-        handleCreateCopyOrRenameChart(ctx, s, () => DONE);
+        handleCreateCopyOrRenameChart(ctx, s);
     } else if (escape) {
         if (!s.isUpdating) {
             ctx.ui.updateModal = null;
@@ -119,18 +119,16 @@ export function imUpdateModal(c: ImCache, ctx: GlobalContext, s: UpdateModalStat
     ctx.handled = true;
 }
 
-function handleCreateCopyOrRenameChart(ctx: GlobalContext, s: UpdateModalState, cbIn: Then<Result<boolean>>): Done {
-    if (s.isUpdating) return CANCELLED;
+function handleCreateCopyOrRenameChart(ctx: GlobalContext, s: UpdateModalState) {
+    if (s.isUpdating) return;
 
     s.error = null;
 
     let cb = (val: Result<boolean>) => {
         s.message = "";
         ctx.ui.updateModal = null;
-        return cbIn(val);
     };
 
-    cb = trackTask("handleCreateCopyOrRenameChart " + s.message, cb);
 
     let needsNewName = false;
     switch (s.operation) {
@@ -175,42 +173,48 @@ function handleCreateCopyOrRenameChart(ctx: GlobalContext, s: UpdateModalState, 
         }
     }
 
+    let task: Loading<any>;
     switch (s.operation) {
-        case NAME_OPERATION_RENAME:
+        case NAME_OPERATION_RENAME: {
             s.chartToUpdate.name = s.newName;
             if (s.chartToUpdate._savedStatus === CHART_STATUS_SAVED) {
                 s.chartToUpdate._savedStatus = CHART_STATUS_UNSAVED;
             }
 
-            return saveChart(ctx.repo, s.chartToUpdate, cb);
-        case NAME_OPERATION_CREATE:
+            task = saveChart(ctx.repo, s.chartToUpdate);
+        } break;
+        case NAME_OPERATION_CREATE: {
             const toCreate = newChart(s.newName);
 
-            return createChart(ctx.repo, toCreate, (created) => {
+            const create = createChart(ctx.repo, toCreate);
+            task = then((created) => {
                 if ("error" in created) {
                     return cb({ error: "Failed to create chart" });
                 }
 
-                return setCurrentChartMeta(ctx, created.value, () => {
+                const setOp = setCurrentChartMeta(ctx, created.value);
+                then(() => {
                     ctx.ui.updateModal = null;
-                    return cb({ value: true });
-                });
-            });
-        case NAME_OPERATION_COPY:
+                }, setOp);
+            }, create);
+        } break;
+        case NAME_OPERATION_COPY: {
             const toCopy = { ...s.chartToUpdate };
             toCopy.id = -1;
             toCopy.name = s.newName;
             toCopy._savedStatus = CHART_STATUS_UNSAVED;
 
-            return createChart(ctx.repo, toCopy, (created) => {
+            const created = createChart(ctx.repo, toCopy);
+            task = then(created => {
                 if (!created) {
                     return cb({ error: "Failed to copy chart" });
                 }
 
                 ctx.ui.updateModal = null;
                 return cb({ value: true });
-            });
-        case NAME_OPERATION_DELETE:
+            }, created);
+        } break;
+        case NAME_OPERATION_DELETE: {
             const whyNot = whyCantIDeleteTheChart(ctx, s.chartToUpdate);
             if (whyNot) {
                 return cb({ error: whyNot });
@@ -220,20 +224,27 @@ function handleCreateCopyOrRenameChart(ctx: GlobalContext, s: UpdateModalState, 
             const idx = availableCharts.findIndex(c => c.name === s.chartToUpdate.name);
             assert(idx !== -1);
 
-            return deleteChart(ctx.repo, s.chartToUpdate, () => {
+            const deletion = deleteChart(ctx.repo, s.chartToUpdate);
+            task = then(() => {
                 let nextIdx = idx;
                 if (nextIdx === availableCharts.length) {
                     nextIdx -= 1;
                 }
                 if (nextIdx === -1) {
-                    return cb({ value: true });
+                    return { value: true };
                 }
 
-                return setCurrentChartMeta(ctx, availableCharts[nextIdx], () => {
-                    return cb({ value: true });
-                });
-            });
-        default: unreachable(s.operation);
+                const setOp = setCurrentChartMeta(ctx, availableCharts[nextIdx]);
+                return then(() => {
+                    return { value: true };
+                }, setOp);
+            }, deletion);
+        } break;
+        default: {
+            unreachable(s.operation);
+        }
     }
+
+    return trackTask("handleCreateCopyOrRenameChart " + s.message, task);
 }
 

@@ -26,8 +26,7 @@ import { getNextPlayingId, quantizeBeat, SequencerState, setSequencerChart } fro
 import { APP_VIEW_CHART_SELECT, APP_VIEW_EDIT_CHART, APP_VIEW_PLAY_CHART, APP_VIEW_SOUND_LAB, APP_VIEW_STARTUP, AppView, getCurrentChartMetadata, NAME_OPERATION_COPY, NAME_OPERATION_CREATE, NAME_OPERATION_DELETE, NAME_OPERATION_RENAME, newUiState, OperationType, UIState } from "state/ui-state.ts";
 import { imUnitTestsModal, newUnitTestsState } from "state/unit-tests.ts";
 import { assert, unreachable } from "utils/assert.ts";
-import { CANCELLED, DONE, Done, getTasks, Then } from "utils/async-utils.ts";
-import { getTime } from "utils/time.ts";
+import { getTasks, then } from "utils/async-utils.ts";
 import { imChartSelect } from "views/chart-select.ts";
 import { imEditView } from "views/edit-view.ts";
 import { imPlayView } from "views/play-view.ts";
@@ -104,27 +103,23 @@ export function playKeyPressForUI(ctx: GlobalContext, normalizedPitch: number) {
 
 // NOTE: there should always at least be 1 bundled chart, so you should never need to 
 // clear the current metadata to `null`
-export function setCurrentChartMeta(
-    ctx: GlobalContext,
-    metadata: SequencerChartMetadata,
-    then: Then<void>,
-): Done {
+export function setCurrentChartMeta(ctx: GlobalContext, metadata: SequencerChartMetadata) {
     const chartSelect = ctx.ui.chartSelect;
     if (chartSelect.currentChartLoadingId === metadata.id) {
-        return then();
+        return;
     }
 
     chartSelect.currentChartLoadingId = metadata.id;
     chartSelect.currentChartMeta      = metadata;
 
-    return loadChart(ctx.repo, metadata.id, (chart) => {
+    const chart = loadChart(ctx.repo, metadata.id);
+    return then(chart => {
         if (!chart || chart.id !== chartSelect.currentChartLoadingId) {
-            return CANCELLED;
+            return;
         }
 
         setSequencerChart(ctx.sequencer, chart);
-        return then();
-    });
+    }, chart);
 }
 
 export function addNewUserChart(_ctx: GlobalContext) {
@@ -335,15 +330,16 @@ function setCurrentView(ctx: GlobalContext, view: AppView) {
             case APP_VIEW_CHART_SELECT: {
                 editView.lastCursor = 0;
 
-                loadChartMetadataList(ctx.repo, (availableCharts) => {
-                    if (availableCharts.length === 0) return DONE;
+                const availableCharts = loadChartMetadataList(ctx.repo);
+                then(availableCharts => {
+                    if (availableCharts.length > 0) {
+                        const currentChartId = ctx.sequencer._currentChart.id;
+                        let idx = availableCharts.findIndex(c => c.id === currentChartId);
+                        if (idx === -1) idx = 0;
 
-                    const currentChartId = ctx.sequencer._currentChart.id;
-                    let idx = availableCharts.findIndex(c => c.id === currentChartId);
-                    if (idx === -1) idx = 0;
-
-                    return setCurrentChartMeta(ctx, availableCharts[idx], () => DONE);
-                });
+                        return setCurrentChartMeta(ctx, availableCharts[idx]);
+                    }
+                }, availableCharts);
             } break;
             case APP_VIEW_PLAY_CHART: {
                 playView.result = null;

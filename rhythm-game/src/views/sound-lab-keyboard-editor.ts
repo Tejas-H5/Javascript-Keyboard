@@ -12,8 +12,8 @@ import { imHoverable } from "./button.ts";
 import { imKeyboard } from "./keyboard.ts";
 import { imHeadingBegin, imHeadingEnd } from "./sound-lab-effect-rack-editor.ts";
 import { imEffectRackList, newPresetsListState } from "./sound-lab-effect-rack-list.ts";
-import { DONE } from "utils/async-utils.ts";
 import { cssVarsApp } from "./styling.ts";
+import { mustGetLoadedValue, then } from "utils/async-utils.ts";
 
 // NOTE: this is currently the 'sound lab'
 // Maybe in the future, it will go back to being just a tiny editor again. 
@@ -131,11 +131,13 @@ export function imKeyboardConfigEditor(
                 }
 
                 if (imButtonIsClicked(c, "New preset", false)) {
-                    createKeyboardConfigPreset(ctx.repo, editor.keyboardConfig, (data) => {
-                        editor.keyboardConfig       = data.data;
-                        editor.presetsUi.isRenaming = true;
-                        return DONE;
-                    });
+                    const data = createKeyboardConfigPreset(ctx.repo, editor.keyboardConfig);
+                    then(data => {
+                        if (data) {
+                            editor.keyboardConfig       = data.data;
+                            editor.presetsUi.isRenaming = true;
+                        }
+                    }, data);
                 }
             } imui.End(c);
         } imui.End(c);
@@ -333,26 +335,22 @@ function imKeyboardConfigEditorPresetsList(c: ImCache, ctx: GlobalContext, edito
     imLine(c, LINE_VERTICAL, cssVarsApp.bgBg, 10);
 
     imui.Begin(c, COL); imui.Size(c, 30, PERCENT, 0, NA); imui.ScrollOverflow(c); {
-        const keyboardPresets = ctx.repo.tables.keyboardPresets;
-        im.For(c); for (const preset of keyboardPresets.allItemsAsync) {
+        const keyboardPresets = mustGetLoadedValue(ctx.repo.tables.keyboardPresets.metadataListLoad);
+        im.For(c); for (const preset of keyboardPresets) {
             const selected = preset.id === editor.keyboardConfig.id;
 
             imui.Begin(c, BLOCK); imHoverable(c, selected); {
                 if (imdom.hasMousePress(c)) {
                     // selection is set asyncronously after it's actually loaded, and that is ok
 
-                    loadKeyboardConfig(ctx.repo, preset, (config) => {
-                        if (!config) {
-                            console.error(imKeyboardConfigEditorPresetsList, "couldnt load keyboard");;
-                            return DONE;
+                    const config = loadKeyboardConfig(ctx.repo, preset);
+                    then(config => {
+                        if (config) {
+                            editor.keyboardConfig = config.data;
+                            ui.isRenaming = false;
+                            onEdited(editor);
                         }
-
-                        editor.keyboardConfig = config;
-                        ui.isRenaming = false;
-                        onEdited(editor);
-
-                        return DONE;
-                    });
+                    }, config);
                 }
 
                 if (im.If(c) && selected && ui.isRenaming) {

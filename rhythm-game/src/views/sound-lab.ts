@@ -9,7 +9,7 @@ import { arrayAt } from "utils/array-utils";
 import { assert } from "utils/assert";
 import { imEffectRackEditor, newEffectRackEditorState } from "./sound-lab-effect-rack-editor";
 import { imKeyboardConfigEditor, newKeyboardConfigEditorState } from "./sound-lab-keyboard-editor";
-import { DONE } from "utils/async-utils";
+import { then } from "utils/async-utils";
 
 function log(...messages: any[]) {
     console.log("[sound lab]", ...messages);
@@ -36,24 +36,23 @@ export function imSoundLab(c: ImCache, ctx: GlobalContext) {
     let lab = im.State(c, newSoundLabState);
 
     if (im.Memo(c, 0) === im.MEMO_FIRST_RENDER) {
-        loadAllEffectRackPresets(ctx.repo, () => DONE);
-        loadAllKeyboardConfigPresets(ctx.repo, (presets) => {
+        loadAllEffectRackPresets(ctx.repo);
+        const presets = loadAllKeyboardConfigPresets(ctx.repo);
+        then((presets) => {
+            let config;
             if (presets.length === 0) {
                 // we need to create and load the default preset
                 const defaultConfig = newKeyboardConfig();
-                return createKeyboardConfigPreset(ctx.repo, defaultConfig, (config) => {
-                    lab.keyboardConfig = config.data;
-                    return DONE;
-                });
+                config = createKeyboardConfigPreset(ctx.repo, defaultConfig);
+            } else {
+                config = loadKeyboardConfig(ctx.repo, presets[0]);
             }
-
-            return loadKeyboardConfig(ctx.repo, presets[0], (config) => {
+            return then(config => {
                 if (config) {
-                    lab.keyboardConfig = config;
+                    lab.keyboardConfig = config.data;
                 }
-                return DONE;
-            });
-        });
+            }, config);
+        }, presets);
     }
 
     if (im.If(c) && !lab.keyboardConfig) {
@@ -161,10 +160,8 @@ function autosaveKeyboardDebounced(lab: SoundLabState, ctx: GlobalContext) {
     const toAutosave = keyboard;
     if (toAutosave.id > 0) {
         lab.autosaveKeyboardTimeout = setTimeout(() => {
-            saveKeyboardConfig(ctx.repo, toAutosave, () => {
-                log("Autosaved keyboard");
-                return DONE;
-            });
+            const save = saveKeyboardConfig(ctx.repo, toAutosave);
+            then(() => log("Autosaved keyboard"), save);
         }, AUTOSAVE_DEBOUNCE);
     }
 }
