@@ -12,6 +12,36 @@ export const KEYBOARD_LAYOUT: string[] = [
 
 export const KEYBOARD_LAYOUT_FLAT = KEYBOARD_LAYOUT.join("");
 
+/** `key` is a letter in {@link KEYBOARD_LAYOUT} */
+export function keyboardLetterToKeyCode(key: string): string {
+    // NOTE: check all platforms windows, mac, linux
+    // https://developer.mozilla.org/en-US/docs/Web/API/UI_Events/Keyboard_event_code_values#code_values_on_windows
+
+    switch(key) {
+        case "-": return "Minus";
+        case "=": return "Equal";
+        case "[": return "BracketLeft";
+        case "]": return "BracketRight";
+        case ";": return "Semicolon";
+        case "'": return "Quote";
+        case "↵": return "Enter";
+        case ",": return "Comma";
+        case ".": return "Period";
+        case "/": return "Slash";
+        case "^": return "ShiftRight";
+        default: {
+            if ("1234567890".includes(key)) {
+                return "Digit" + key;
+            }
+            if ("qwertyuiopasdfghjklzxcvbnm".includes(key)) {
+                return "Key" + key.toUpperCase();
+            }
+        }
+    }
+    return "";
+}
+
+
 export type KeyboardConfig = {
     id:         number;
     name:       string;

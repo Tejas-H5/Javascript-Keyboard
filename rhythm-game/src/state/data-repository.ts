@@ -195,12 +195,12 @@ export function loadChart(repo: DataRepository, id: number): Loading<SequencerCh
         const bundled = getAllBundledCharts();
         const chart = bundled.find(c => c.id === id)
 
-        let err = chart ? undefined : Error("Couldn't find bundled chart for id=" + id);
-        if (err) {
-            console.log(err);
+        if (!chart) {
+            console.log("Couldn't find bundled chart for id=" + id);
+            return loadedValue(undefined);
         }
 
-        return loadedValue(undefined);
+        return loadedValue(chart);
     }
 
     // TODO: cache this codepath

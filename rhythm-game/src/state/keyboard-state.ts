@@ -2,7 +2,7 @@ import { imdom, NormalizedKey } from "imcf";
 import { imui } from "imcf/im-ui";
 import { assert } from "utils/assert";
 import { getNoteText } from "utils/music-theory-utils.ts";
-import { KEYBOARD_LAYOUT } from "./keyboard-config";
+import { KEYBOARD_LAYOUT, keyboardLetterToKeyCode } from "./keyboard-config";
 
 export type KeyboardState = {
     keys: InstrumentKey[][];
@@ -60,15 +60,8 @@ function getLowerCase(key: string) {
 }
 
 function newKey(k: string): InstrumentKey {
-    // NOTE: check all platforms windows, mac, linux
-    // https://developer.mozilla.org/en-US/docs/Web/API/UI_Events/Keyboard_event_code_values#code_values_on_windows
-    const keyCode = 
-        k === "↵" ? "Enter" : 
-        k === "^" ? "ShiftRight" :
-        ("Key" + k.toUpperCase());
-
     return {
-        keyboardKeyCode: keyCode,
+        keyboardKeyCode: keyboardLetterToKeyCode(k),
         text: k[0].toUpperCase() + k.substring(1),
         noteText: "",
         index: -1,
