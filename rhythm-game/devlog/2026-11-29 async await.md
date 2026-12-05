@@ -1,6 +1,3 @@
-Going to start making these dev logs. 
-They were useful for me to write in another project.
-
 # 2026-11-29 - async await - is it needed?
 
 I've spent a large part of this project avoiding `async`/`await`.

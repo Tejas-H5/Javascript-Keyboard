@@ -1,19 +1,26 @@
-import { ev, im, ImCache, imdom } from "imcf";
-import { imui, BLOCK, PX, cssVars } from "imcf/im-ui";
+import { im, ImCache, imdom } from "imcf";
+import { BLOCK, cssVars, imui, PX } from "imcf/im-ui";
 
-import { clamp, deltaAngle, gridsnapRound, lerp01 } from "utils/math-utils.ts";
+import { clamp } from "utils/math-utils.ts";
 
 export type CompactLinearDragSlideInteractionState = {
     isDragging: boolean;
+    startMouseX: number;
+    startMouseY: number;
     lastMouseX: number;
+    min: number;
+    max: number;
+    value: number;
+    increment: number;
+    decimalPrecision: number;
     // Track our own copy of the value being dragged, so that
     // clamping can be implemented userside properly
+    draggedValueInternal: number;
     draggedValue: number;
 };
 
 export function imCompactLinearDragSlideInteraction(
     c: ImCache,
-    pixelsPerUnit: number,
     value: number,
     min: number,
     max: number,
@@ -21,10 +28,22 @@ export function imCompactLinearDragSlideInteraction(
     const s = im.Get(c, imCompactLinearDragSlideInteraction) ?? im.Set(c, {
         isDragging: false,
         lastMouseX: 0,
+        startMouseX: 0,
+        startMouseY: 0,
+        min: 0,
+        max: 0,
+        value: 0,
+        increment: 0,
+        decimalPrecision: 0,
         // Track our own copy of the value being dragged, so that
         // clamping can be implemented userside properly
         draggedValue: 0,
+        draggedValueInternal: 0,
     });
+
+    s.min = min;
+    s.max = max;
+    s.value = value;
 
     if (im.IsFirstRender(c)) {
         imdom.setStyle(c, "cursor", "ew-resize");
@@ -36,6 +55,8 @@ export function imCompactLinearDragSlideInteraction(
     let startedDragging = false;
 
     if (blur || !mouse.leftMouseButton) {
+        s.startMouseX = mouse.x;
+        s.startMouseY = mouse.y;
         s.isDragging = false;
     } else if (imdom.hasMousePress(c) && mouse.leftMouseButton) {
         startedDragging = true;
@@ -44,257 +65,55 @@ export function imCompactLinearDragSlideInteraction(
     if (startedDragging) {
         s.isDragging = true;
         s.lastMouseX = mouse.x;
+        s.draggedValueInternal = value;
         s.draggedValue = value;
     }
 
     // I'm usually not keen on delta-based drag, since it is incapable of properly tracking the mouse position.
     // But for this specific case I think it is the better option, since there is no visual to track, like how there is on 
     // the slider, for example.
+    // It's also useful for mapping the mouse vertical position to the increment.
     if (s.isDragging) {
         mouse.ev?.preventDefault();
         const dragDistance = mouse.x - s.lastMouseX;
         s.lastMouseX = mouse.x;
 
+        const distanceFromDragAxis = Math.abs(s.startMouseY - mouse.y) / 60;
+        const incrementPower = Math.floor(distanceFromDragAxis) - 5;
+        s.increment = Math.pow(10, incrementPower);
+        s.decimalPrecision = Math.max(-incrementPower, 0);
+
         if (Math.abs(dragDistance) > 0.000001) {
-            s.draggedValue += dragDistance / pixelsPerUnit;
-            s.draggedValue = clamp(s.draggedValue, min, max);
+            s.draggedValueInternal += 0.1 * s.increment * dragDistance;
         }
+
+        s.draggedValueInternal = clamp(s.draggedValueInternal, min, max);
+        s.draggedValue = s.draggedValueInternal;
+        s.draggedValue = s.increment * Math.floor(s.draggedValue / s.increment);
     }
 
     return s;
 }
 
-
-// cursorMatrix array contains the cursor 
-// we want for these angles from S -> mouse pos.
-//
-//            2           
-//      3     |      1    
-//            |           
-//            |           
-//---4--------S----------0
-//            |          
-//      5     |      7   
-//            6          
-const cursorsPerSector = [
-    "ns-resize",
-    "nesw-resize",
-    "ew-resize",
-    "nwse-resize",
-    "ns-resize",
-    "nesw-resize",
-    "ew-resize",
-    "nwse-resize",
-];
-
-type CompactCircularDragSlideInteractionState = {
-    isDragging: boolean;
-
-    startMouseX: number;
-    startMouseY: number;
-    startAngle: number;
-
-    lastAngle: number;
-    angle: number;
-    distance: number;
-    ringSize: number;
-    deadzone: number;
-    ringIdx: number;
-    ringDistance: number;
-
-    // Track our own copy of the value being dragged, so that
-    // clamping can be implemented userside properly
-    draggedValue: number;
-    value: number;
-};
-
-function newCompactCircularDragSlideInteractionState(): CompactCircularDragSlideInteractionState {
-    return {
-        isDragging: false,
-
-        startMouseX: 0,
-        startMouseY: 0,
-        startAngle: 0,
-
-        lastAngle: 0,
-        angle: 0,
-        distance: 0,
-        ringSize: 0,
-        deadzone: 0,
-        ringIdx: 0,
-        ringDistance: 0,
-
-        // Track our own copy of the value being dragged, so that
-        // clamping can be implemented userside properly
-        draggedValue: 0,
-        value: 0,
-    };
-}
-
-// Need to be large enough, such that we can 'feel' how large a particular ring is while we're dragging,
-// but small enough that we can move the cursor toward the center without increment/decrement.
-const TICK_SPACING_MINIMUM = 20;
-
-
-// Actually a better idea than I thought. Haven't seen it other people do it yet for some reason.
-// As a side-effect of the implementation, you can right-click to reposition the centerpoint in the middle of the interaction.
-// I kinda just dont want to fix this bug for now xD
-// It is no longer a bug but a heavily relied upon feature.
-export function imCompactCircularDragSlideInteraction(
+export function imCompactLinearDragSlideInteractionStateFeedback(
     c: ImCache,
-    value: number,
-    min: number,
-    max: number,
-    ringSize: number,
-    ringSizeExp: number,
-    lockRing: boolean,
-): CompactCircularDragSlideInteractionState {
-    const s = im.State(c, newCompactCircularDragSlideInteractionState);
-    s.value = value;
-
-    const mouse = imdom.getMouse();
-    const blur  = imdom.getBlur();
-
-    let startedDragging = false;
-
-    if (blur || !mouse.leftMouseButton) {
-        s.isDragging = false;
-    } else if (imdom.hasMousePress(c) && mouse.leftMouseButton) {
-        startedDragging = true;
-    }
-
-    if (startedDragging) {
-        s.isDragging = true;
-        s.startMouseX = mouse.x;
-        s.startMouseY = mouse.y;
-        s.lastAngle = 0;
-        s.draggedValue = value;
-    }
-
-    if (s.isDragging) {
-        mouse.ev?.preventDefault();
-
-        const startToMouseX = mouse.x - s.startMouseX;
-        const startToMouseY = mouse.y - s.startMouseY;
-        s.angle = Math.atan2(startToMouseY, startToMouseX);
-        s.distance = Math.sqrt(startToMouseX * startToMouseX + startToMouseY * startToMouseY);
-
-        if (startedDragging) {
-            s.startAngle = s.angle;
-        }
-
-        s.ringSize = ringSize;
-        s.deadzone = ringSize;
-
-        s.ringIdx = 0;
-        s.ringDistance = s.deadzone;
-
-        // Each segment outwards will be a bit larger (at least, when ringSizeExp a bit larget than 1)
-        let segmentSize = ringSize;
-        let nextRingDist = s.ringDistance;
-        let dist = s.distance - s.deadzone;
-        while (dist > 0) {
-            s.ringIdx += 1;
-            s.ringDistance = nextRingDist;
-            nextRingDist += segmentSize;
-            s.ringSize = segmentSize;
-            dist -= segmentSize;
-            segmentSize *= ringSizeExp;
-
-            if (lockRing && s.ringIdx >= 2) break;
-        } 
-
-        // Clockwise     -> positive
-        // Anticlockwise -> negative
-        const angleDelta = -deltaAngle(s.lastAngle, s.angle);
-
-        if (s.ringIdx >= 0 && Math.abs(angleDelta) > 0.000001 && !startedDragging) {
-            const numTicks = Math.ceil(s.ringDistance * 2 * Math.PI / TICK_SPACING_MINIMUM);
-            const tickSpacing = 2 * Math.PI / numTicks;
-            if (Math.abs(angleDelta) > tickSpacing) {
-                s.lastAngle = s.angle;
-
-                const unit = Math.pow(10, -5 + s.ringIdx);
-                s.draggedValue += unit * Math.sign(angleDelta);
-                s.draggedValue = gridsnapRound(s.draggedValue, unit);
-                s.draggedValue = clamp(s.draggedValue, min, max);
-
-                s.value = s.draggedValue;
-            }
-        }
-    }
-
-    return s;
-}
-
-
-export function imCompactCircularDragSlideInteractionFeedback(c: ImCache, s: CompactCircularDragSlideInteractionState) {
-    let wantedCursor = "move";
-
+    s: CompactLinearDragSlideInteractionState,
+) { 
     if (im.If(c) && s.isDragging) {
-        // Cursor handles
         imui.Begin(c, BLOCK); imui.Fixed(c, 0, PX, 0, PX, 0, PX, 0, PX); {
-            if (im.IsFirstRender(c)) imdom.setStyle(c, "zIndex", "100000");
+            imui.Begin(c, BLOCK); {
+                imui.AbsoluteXY(c, s.startMouseX, PX, s.startMouseY, PX);
 
-            const ctxEv = imdom.On(c, ev.CONTEXTMENU);
-            if (ctxEv) {
-                // used to re-center the rotation in a more comfortable position on the screen.
-                ctxEv.preventDefault();
-            }
-
-            // Cursor handles. Different sector.
-            const sectorSize = 2 * Math.PI / cursorsPerSector.length;
-            const sectorStart = -sectorSize / 2;
-            let positiveAngle = s.angle;
-            if (positiveAngle < 0) positiveAngle += 2 * Math.PI;
-            const wantedCursorIdx = Math.floor((positiveAngle - sectorStart) / sectorSize);
-
-            wantedCursor = cursorsPerSector[wantedCursorIdx];
-        } imui.End(c);
-
-        const angleChanged = im.Memo(c, s.angle);
-        const ringDistanceChanged = im.Memo(c, s.ringDistance);
-
-        // centerpoint
-        imui.Begin(c, BLOCK); {
-            imui.Size(c, 20, PX, 20, PX);
-            imui.Opacity(c, lerp01(0, 0.5, s.distance / s.ringSize));
-            imui.FixedXY(c, s.startMouseX, PX, s.startMouseY, PX);
-            if (im.IsFirstRender(c)) imdom.setStyle(c, "border", "2px solid " + cssVars.fg);
-
-            if (angleChanged) {
-                imdom.setStyle(c, "transform", `translate(-50%, -50%) rotateZ(${s.angle - Math.PI / 2}rad)`);
-            }
-        } imui.End(c);
-
-
-        // dynamic dials
-        if (im.If(c) && s.ringIdx >= 0) {
-            const numTicks = Math.ceil(s.ringDistance * 2 * Math.PI / TICK_SPACING_MINIMUM);
-            const tickSpacing = 2 * Math.PI / numTicks;
-
-            im.For(c); for (let i = 0; i <= numTicks; i++) {
-                const width = 5;
-                const height = s.ringSize;
-
-
-                const isSolid = i === numTicks
-                let tickAngle = isSolid ? s.angle : i * tickSpacing + s.startAngle;
-                tickAngle -= Math.PI / 2;
+                if (im.Memo(c, true)) {
+                    // Start off where we were.
+                    imdom.setStyle(c, "transform", `translate(-50%, 0)`);
+                }
 
                 imui.Begin(c, BLOCK); {
-                    imui.Size(c, width, PX, height, PX);
-                    imui.Opacity(c, isSolid ? 1 : 0.3); imui.Fg(c, cssVars.bg); imui.Bg(c, cssVars.fg);
-                    imui.FixedXY(c, s.startMouseX, PX, s.startMouseY, PX);
-
-                    if (ringDistanceChanged || angleChanged) {
-                        imdom.setStyle(c, "transform", `translate(-50%, -50%) rotateZ(${tickAngle}rad) translate(0, calc(50% + ${s.ringDistance}px)`);
-                    }
+                    imui.Bg(c, cssVars.bg);
+                    imdom.Str(c, s.value.toFixed(s.decimalPrecision));
                 } imui.End(c);
-            } im.ForEnd(c);
-        } im.IfEnd(c);
-
+            } imui.End(c);
+        } imui.End(c);
     } im.IfEnd(c);
-
-    if (im.Memo(c, wantedCursor)) imdom.setStyle(c, "cursor", wantedCursor);
 }

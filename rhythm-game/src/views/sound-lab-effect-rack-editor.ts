@@ -109,7 +109,7 @@ import { getKeyForKeyboardKey, GlobalContext } from "./app";
 import { imExportModal, imImportModal } from "./import-export-modals";
 import { drawSamples, imPlotBegin, imPlotEnd } from "./plotting";
 import { SoundLabState } from "./sound-lab";
-import { DRAG_TYPE_CIRCULAR, imParameterSliderInteraction } from "./sound-lab-drag-slider";
+import { imParameterSliderInteraction } from "./sound-lab-drag-slider";
 import { imEffectRackList, newPresetsListState, selectEffectRackPreset, startRenamingPreset } from "./sound-lab-effect-rack-list";
 import { imKeyboardConfigEditorKeyboard, KeyboardConfigEditorState } from "./sound-lab-keyboard-editor";
 import { SvgContext } from "components/svg-context";
@@ -1844,8 +1844,10 @@ export function editorImport(editor: EffectRackEditorState, json: string) {
     onEdited(editor, false, ACTION_ID_IMPORT);
 }
 
-function registerValueToString(num: number) {
-    return num.toFixed(4);
+function registerValueToString(num: number): string {
+    // Cleans up floating-point noise - allows us to render 
+    // 0.7200000000000000001 as 0.72
+    return Number(num.toPrecision(12)).toString();
 }
 
 const BINDING_IS_OUTPUT = 1 << 1;
@@ -1899,7 +1901,7 @@ function imValueOrBindingEditor(
                 if (im.If(c) && regIdxUi.valueRef.value !== undefined && !isOutput) {
                     imdom.StrFmt(c, regIdxUi.valueRef.value, registerValueToString);
 
-                    let dragEvent = imParameterSliderInteraction(c, regIdxUi._min, regIdxUi._max, 0.0001, regIdxUi.valueRef.value, 0, DRAG_TYPE_CIRCULAR);
+                    let dragEvent = imParameterSliderInteraction(c, regIdxUi._min, regIdxUi._max, 0.0001, regIdxUi.valueRef.value, 0);
                     if (dragEvent) {
                         regIdxUi.valueRef.value = dragEvent.val;
                         onEdited(editor);
