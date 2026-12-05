@@ -1,7 +1,7 @@
-import { getDspInfo, initDspLoopInterface } from "dsp/dsp-loop-interface.ts";
-import { el, im, ImCache, imdom } from "imcf";
+import { getCurrentPlaySettings, getDspInfo, initDspLoopInterface } from "dsp/dsp-loop-interface.ts";
+import { el, im, ImCache, imdom, key } from "imcf";
 import { debugFlags } from "./debug-flags.ts";
-import { cleanupChartRepo, DataRepository, loadAllEffectRackPresets, loadChartMetadataList, initDataRepository } from "./state/data-repository.ts";
+import { cleanupChartRepo, DataRepository, loadAllEffectRackPresets, loadChartMetadataList, initDataRepository, loadEffectRackPreset, createKeyboardConfigPreset, loadAllKeyboardConfigPresets, loadKeyboardConfig } from "./state/data-repository.ts";
 import { getCurrentChart, newSequencerState, syncPlayback } from "./state/sequencer-state.ts";
 import { NAME_OPERATION_COPY } from "./state/ui-state.ts";
 import { assert } from "./utils/assert.ts";
@@ -44,21 +44,21 @@ function initGlobalContext() {
             if (debugFlags.testSoundLab) {
                 setViewSoundLab(ctx);
 
-                if (debugFlags.testSoundLabLoadPreset) {
-                    const presetMetadatas = loadAllEffectRackPresets(ctx.repo);
-                    return then(presetMetadatas => {
-                        const presetMeta = presetMetadatas.find(p => p.name === debugFlags.testSoundLabLoadPreset);
-                        if (presetMeta) {
-                            throw new Error("fix this debug scenario");
-                            // TODO: The debug scenario hasn't been updated
-                            // loadEffectRackPreset(ctx.repo, presetMeta, preset => {
-                            //     const playSetings = getCurrentPlaySettings();
-                            //     playSetings.parameters
-                            // });
-                        }
-                    }, presetMetadatas);
-                }
+                if (debugFlags.testSoundLabEditKeyboard) {
+                    const keyboards = loadAllKeyboardConfigPresets(ctx.repo);
+                    return then(keyboards => {
+                        const keyboardMeta = keyboards.find(k => k.name === debugFlags.testSoundLabEditKeyboard);
+                        assert(!!keyboardMeta);
+                        const keyboard = loadKeyboardConfig(ctx.repo, keyboardMeta);
+                        return then(keyboard => {
+                            assert(!!keyboard);
+                            const settings = getCurrentPlaySettings();
+                            settings.parameters.keyboardConfig = keyboard.data;
 
+                            // The effect rack UI will handle the rest
+                        }, keyboard);
+                    }, keyboards);
+                }
                 return;
             }
 

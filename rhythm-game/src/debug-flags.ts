@@ -32,8 +32,8 @@ export type DebugFlags = {
     testSoundLab: Flag;
     testSoundLabEditingKeyboardConfig: Flag;
     testSoundLabAllEffectRackEffects: Flag;
-    // TODO: This needs to become a keyboard probably.
-    testSoundLabLoadPreset: string;
+    testSoundLabEditKeyboard: string;
+    testSoundLabEditPreset: string;
 
     testAsync: Flag;
     testAsyncALittle: Flag;
@@ -42,7 +42,7 @@ export type DebugFlags = {
 };
 
 export const debugFlags: DebugFlags = {
-    testEditView: ON,
+    testEditView: OFF,
     testLoadSave: OFF,
 
     testEditViewExport:  OFF,
@@ -61,10 +61,11 @@ export const debugFlags: DebugFlags = {
 
     testFixDatabase: OFF,
 
-    testSoundLab: OFF,
+    testSoundLab: ON,
     testSoundLabEditingKeyboardConfig: OFF,
     testSoundLabAllEffectRackEffects: OFF,
-    testSoundLabLoadPreset: "edm pluck 4",
+    testSoundLabEditKeyboard: "Main",
+    testSoundLabEditPreset: "Metronome",
 
     testAsync: OFF,
     testAsyncALittle: OFF,

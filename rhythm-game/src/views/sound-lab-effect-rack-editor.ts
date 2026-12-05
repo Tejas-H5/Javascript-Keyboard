@@ -115,6 +115,7 @@ import { imKeyboardConfigEditorKeyboard, KeyboardConfigEditorState } from "./sou
 import { SvgContext } from "components/svg-context";
 import { cssVarsApp } from "./styling";
 import { then } from "utils/async-utils";
+import { debugFlags } from "debug-flags";
 
 const MAX_NUM_FREQUENCIES = 16384;
 

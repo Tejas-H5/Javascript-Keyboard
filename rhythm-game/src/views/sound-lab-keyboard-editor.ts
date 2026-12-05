@@ -2,7 +2,7 @@ import { imTextInputOneLine } from "app-components/text-input-one-line.ts";
 import { imButtonIsClicked } from "components/button.ts";
 import { imLine, LINE_HORIZONTAL, LINE_VERTICAL } from "components/im-line.ts";
 import { pressKey } from "dsp/dsp-loop-interface.ts";
-import { createKeyboardConfigPreset, loadKeyboardConfig } from "state/data-repository.ts";
+import { createKeyboardConfigPreset, loadAllEffectRackPresets, loadKeyboardConfig } from "state/data-repository.ts";
 import { effectRackToPreset, getDefaultSineWaveEffectRack, KeyboardConfig, keyboardConfigDeleteSlot } from "state/keyboard-config.ts";
 import { assert } from "utils/assert.ts";
 import { im, ImCache, imdom } from "imcf";
@@ -14,6 +14,7 @@ import { imHeadingBegin, imHeadingEnd } from "./sound-lab-effect-rack-editor.ts"
 import { imEffectRackList, newPresetsListState } from "./sound-lab-effect-rack-list.ts";
 import { cssVarsApp } from "./styling.ts";
 import { mustGetLoadedValue, then } from "utils/async-utils.ts";
+import { debugFlags } from "debug-flags.ts";
 
 // NOTE: this is currently the 'sound lab'
 // Maybe in the future, it will go back to being just a tiny editor again. 
@@ -102,6 +103,14 @@ export function imKeyboardConfigEditor(
             config.synthSlots.length;
             editor.slotColours[i] = imui.newColorFromHsv(i / (numSlots + 1), 1, 0.8)
         }
+    }
+
+    // A bit of a rube goldberg machine atm, but whatever.
+    if (debugFlags.testSoundLabEditPreset) {
+        const debugPreset = debugFlags.testSoundLabEditPreset;
+        debugFlags.testSoundLabEditPreset = "";
+        const presetIdx = config.synthSlots.findIndex(s => s.name === debugPreset);
+        result = { editSlot: { slotIdx: presetIdx } }
     }
 
     imui.Begin(c, COL); imui.Flex(c); {

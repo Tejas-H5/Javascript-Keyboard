@@ -38,7 +38,7 @@ export function newDspPlaySettings(): DSPPlaySettings {
     return {
         attack: 0.05,
         decay: 3,
-        attackVolume: 0.2,
+        attackVolume: 0.7,
         sustainVolume: 0.05,
         sustain: 0.5,
         isUserDriven: false,

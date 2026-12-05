@@ -33,6 +33,7 @@ function newSoundLabState(): SoundLabState {
 }
 
 export function imSoundLab(c: ImCache, ctx: GlobalContext) {
+    // TODO: move to global context so we can set editingSlotIdx
     let lab = im.State(c, newSoundLabState);
 
     if (im.Memo(c, 0) === im.MEMO_FIRST_RENDER) {
